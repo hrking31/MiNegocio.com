@@ -5,17 +5,22 @@ import {
   Button,
   TextField,
   Stack,
-  Alert,
-  Modal,
-  Snackbar,
+  Chip,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
   useTheme,
   useMediaQuery,
 } from "@mui/material";
 import { Add, Remove } from "@mui/icons-material";
+import PropTypes from "prop-types";
 import { useDispatch, useSelector  } from "react-redux";
 import { addToCart } from "../../Store/Slices/cartSlice.js";
-import ShoppingCartIcon from "@mui/icons-material/ShoppingCart";
+import { Camion } from "../../Components/Camion/Camion.jsx";
 import DatosClienteModal from "../DatosClienteModal/DatosClienteModal.jsx";
+import useSnackbar from "../../Hooks/useSnackbar";
+import AppSnackbar from "../AppSnackbar/AppSnackbar";
 
 export default function ProductCardDetail({ product }) {
   const dispatch = useDispatch();
@@ -25,17 +30,14 @@ export default function ProductCardDetail({ product }) {
 
   const [quantity, setQuantity] = useState(1);
   const [days, setDays] = useState(1);
+  const [varianteSeleccionada, setVarianteSeleccionada] = useState(
+    () => product?.variantes?.[0] ?? null,
+  );
   const [modalAbierto, setModalAbierto] = useState(false);
   const [activeModal, setActiveModal] = useState(null);
   const [valorTemp, setValorTemp] = useState(1);
 
-  const [openSnackbar, setOpenSnackbar] = useState(false);
-  const [snackbarMessage, setSnackbarMessage] = useState("");
-  const [snackbarSeverity, setSnackbarSeverity] = useState("success");
-
-  const handleCloseSnackbar = () => {
-    setOpenSnackbar(false);
-  };
+  const { snackbar, showSnackbar, closeSnackbar } = useSnackbar("success");
 
   const handleOpenModal = (type) => {
     setActiveModal(type);
@@ -82,25 +84,24 @@ export default function ProductCardDetail({ product }) {
   };
 
   const handleAdd = () => {
-    const newItem = { ...product, quantity, days };
+    const lineId = varianteSeleccionada
+      ? `${product.id}-${varianteSeleccionada}`
+      : product.id;
+    const newItem = { ...product, quantity, days, varianteSeleccionada, lineId };
 
     const storedCart = JSON.parse(localStorage.getItem("cart")) || {
       items: [],
     };
 
-    const exists = storedCart.items.some((item) => item.id === newItem.id);
+    const exists = storedCart.items.some((item) => item.lineId === lineId);
 
     if (!exists) {
       const updatedItems = [...storedCart.items, newItem];
       localStorage.setItem("cart", JSON.stringify({ items: updatedItems }));
       dispatch(addToCart(newItem));
-      setSnackbarMessage("Producto agregado al carrito");
-      setSnackbarSeverity("success");
-      setOpenSnackbar(true);
+      showSnackbar("Producto agregado al carrito", "success");
     } else {
-      setSnackbarMessage("El producto ya está en el carrito");
-      setSnackbarSeverity("warning");
-      setOpenSnackbar(true);
+      showSnackbar("El producto ya está en el carrito", "warning");
     }
   };
 
@@ -174,10 +175,64 @@ export default function ProductCardDetail({ product }) {
     </Box>
   );
 
+  ControlBox.propTypes = {
+    type: PropTypes.string.isRequired,
+    value: PropTypes.number.isRequired,
+    setValue: PropTypes.func.isRequired,
+  };
+
   if (!product) return null;
 
   return (
     <Box sx={{ p: 2 }}>
+      {product.variantes && product.variantes.length > 0 && (
+        <Box sx={{ mb: 4, textAlign: "center" }}>
+          <Typography variant="body2" sx={{ mb: 1 }}>
+            {product.varianteNombre || "Variante"}
+          </Typography>
+
+          <Stack
+            direction="row"
+            spacing={1}
+            justifyContent="center"
+            flexWrap="wrap"
+            useFlexGap
+          >
+            {product.variantes.map((variante) => (
+              <Chip
+                key={variante}
+                label={variante}
+                clickable
+                onClick={() => setVarianteSeleccionada(variante)}
+                variant={
+                  varianteSeleccionada === variante ? "filled" : "outlined"
+                }
+                sx={{
+                  ...(varianteSeleccionada === variante && {
+                    backgroundColor:
+                      theme.palette.mode === "light"
+                        ? theme.palette.primary.main
+                        : theme.palette.secondary.light,
+                    color:
+                      theme.palette.mode === "light"
+                        ? theme.palette.primary.contrastText
+                        : theme.palette.warning.contrastText,
+                  }),
+                }}
+              />
+            ))}
+          </Stack>
+        </Box>
+      )}
+
+      {product.textoExtra && product.textoExtra.trim() !== "" && (
+        <Box sx={{ mb: 4, textAlign: "center" }}>
+          <Typography variant="body2" color="text.secondary">
+            {product.textoExtra}
+          </Typography>
+        </Box>
+      )}
+
       <Stack direction="row" spacing={4} sx={{ mb: 4 }} justifyContent="center">
         <Box display="flex" flexDirection="column" alignItems="center">
           <Typography variant="body2" sx={{ mb: 1 }}>
@@ -233,7 +288,8 @@ export default function ProductCardDetail({ product }) {
           <Button variant="success" onClick={handleAgregarAlCarrito}>
             <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
               <Typography variant="button">Agregar al</Typography>
-              <ShoppingCartIcon
+              <Camion
+                size={isXs ? 28 : 38}
                 color={
                   theme.palette.mode === "light"
                     ? theme.palette.primary.main
@@ -255,22 +311,11 @@ export default function ProductCardDetail({ product }) {
         </>
       </Box>
 
-      <Modal open={Boolean(activeModal)} onClose={handleCloseModal}>
-        <Box
-          sx={{
-            bgcolor: "background.default",
-            p: 4,
-            width: { xs: 350, sm: 400 },
-            borderRadius: 2,
-            mx: "auto",
-            mt: "20vh",
-            boxShadow: 24,
-          }}
-        >
-          <Typography variant="h6" gutterBottom sx={{ mb: 2 }}>
-            Editar {activeModal === "days" ? "dias" : "cantidad"}
-          </Typography>
-
+      <Dialog open={Boolean(activeModal)} onClose={handleCloseModal} maxWidth="xs" fullWidth>
+        <DialogTitle>
+          Editar {activeModal === "days" ? "dias" : "cantidad"}
+        </DialogTitle>
+        <DialogContent>
           <TextField
             type="number"
             inputProps={{ min: 1 }}
@@ -278,46 +323,22 @@ export default function ProductCardDetail({ product }) {
             onChange={(e) => setValorTemp(Number(e.target.value))}
             label={activeModal === "days" ? "Dias" : "Cantidad"}
             variant="outlined"
-            sx={{ mb: 2 }}
+            fullWidth
+            sx={{ mt: 1 }}
           />
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button variant="success" onClick={handleSaveModal} fullWidth>
             Guardar
           </Button>
-        </Box>
-      </Modal>
+        </DialogActions>
+      </Dialog>
 
-      <Snackbar
-        open={openSnackbar}
-        autoHideDuration={4000}
-        onClose={handleCloseSnackbar}
-        anchorOrigin={{ vertical: "top", horizontal: "center" }}
-        sx={{
-          "&.MuiSnackbar-root": {
-            position: "fixed",
-            top: "50% !important",
-            left: "50% !important",
-            transform: "translate(-50%, -50%)",
-            zIndex: 1300,
-          },
-        }}
-      >
-        <Alert
-          onClose={handleCloseSnackbar}
-          severity={snackbarSeverity}
-          variant="filled"
-          sx={{
-            width: "100%",
-            bgcolor: (theme) =>
-              theme.palette[snackbarSeverity]?.main ||
-              theme.palette.primary.main,
-            color: (theme) =>
-              theme.palette[snackbarSeverity]?.contrastText ||
-              theme.palette.primary.contrastText,
-          }}
-        >
-          {snackbarMessage}
-        </Alert>
-      </Snackbar>
+      <AppSnackbar snackbar={snackbar} onClose={closeSnackbar} />
     </Box>
   );
 }
+
+ProductCardDetail.propTypes = {
+  product: PropTypes.object,
+};

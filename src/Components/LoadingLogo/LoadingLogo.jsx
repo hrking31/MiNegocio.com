@@ -1,6 +1,6 @@
 import { Box, Typography } from "@mui/material";
 import RotatingImage from "../rotar/rotar";
-import Logos from "../../assets/MiNegocio.svg";
+import Logos from "../../assets/Minegocio.svg";
 
 const LoadingLogo = ({ height = "80vh" }) => {
   return (

@@ -10,23 +10,40 @@ import {
 } from "@mui/material";
 import { clearSearchEquipo } from "../../Store/Slices/searchSlice";
 import Logo from "../../assets/MiNegocio.png";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
+import { useAuth } from "../../Context/useAuth";
 import CartContador from "../CartContador/CartContador.jsx";
 
 export default function MenuAppBar() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const location = useLocation();
+  const { user } = useAuth();
   const theme = useTheme();
   const isSmallScreen = useMediaQuery("(max-width:915px)");
   const isXs = useMediaQuery(theme.breakpoints.down("sm"));
+  const isKioskMode = location.pathname.startsWith("/kiosk");
+  const isEnHome = ["/", "/home"].includes(location.pathname.toLowerCase());
 
   const handleLogoClick = () => {
     dispatch(clearSearchEquipo());
-    navigate("/home");
+    if (isKioskMode) {
+      navigate("/kioskhome");
+    } else if (!user) {
+      navigate("/home");
+    } else if (isEnHome) {
+      navigate("/adminforms");
+    } else {
+      navigate("/home?vistahome=si");
+    }
   };
 
   const handlecartClick = () => {
-    navigate("/vistacart");
+    if (isKioskMode) {
+      navigate("/kioskcart");
+    } else {
+      navigate("/vistacart");
+    }
   };
 
   return (
@@ -48,9 +65,7 @@ export default function MenuAppBar() {
             px: 2,
           }}
         >
-          <Box
-            onClick={handleLogoClick}
-          >
+          <Box onClick={handleLogoClick} sx={{ cursor: "pointer" }}>
             <img
               src={Logo}
               alt="logo"

@@ -5,6 +5,8 @@ import {
   responsiveFontSizes,
 } from "@mui/material";
 import { useMemo, useState, useEffect, createContext, useContext } from "react";
+import { useLocation } from "react-router-dom";
+import PropTypes from "prop-types";
 
 // Contexto para cambiar el modo del tema
 const ColorModeContext = createContext({ toggleColorMode: () => {} });
@@ -22,21 +24,37 @@ const getInitialMode = () => {
 
 export const CustomThemeProvider = ({ children }) => {
   const [mode, setMode] = useState(getInitialMode);
+  const location = useLocation();
 
   useEffect(() => {
-    localStorage.setItem("theme", mode);
+    const isKioskRoute = location.pathname.toLowerCase().includes("kiosk");
+
+    if (isKioskRoute) {
+      setMode("dark"); // Oscuro si está en el visor de kiosco
+    } else {
+      // Restaurar el modo guardado si sale del kiosco
+      const stored = localStorage.getItem("theme");
+      if (stored) setMode(stored);
+    }
+  }, [location.pathname]);
+
+  useEffect(() => {
+    const isKioskRoute = location.pathname.toLowerCase().includes("kiosk");
+    if (!isKioskRoute) {
+      localStorage.setItem("theme", mode);
+    }
 
     const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
     const handleChange = (e) => {
       const stored = localStorage.getItem("theme");
-      if (!stored) {
+      if (!stored && !isKioskRoute) {
         setMode(e.matches ? "dark" : "light");
       }
     };
 
     mediaQuery.addEventListener("change", handleChange);
     return () => mediaQuery.removeEventListener("change", handleChange);
-  }, [mode]);
+  }, [mode, location.pathname]);
 
   const colorMode = useMemo(
     () => ({
@@ -550,6 +568,10 @@ export const CustomThemeProvider = ({ children }) => {
       </ThemeProvider>
     </ColorModeContext.Provider>
   );
+};
+
+CustomThemeProvider.propTypes = {
+  children: PropTypes.node.isRequired,
 };
 
 ////////////////////////////////////////////////////////////////////////////////

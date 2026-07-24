@@ -46,6 +46,23 @@ export default function VistaCotWeb() {
           />
         </Grid>
 
+        <Typography
+          sx={{
+            position: "absolute",
+            top: { xs: 6, sm: 12 },
+            right: { xs: 10, sm: 20 },
+            fontSize: { xs: "8px", sm: "10px", md: "12px" },
+            fontWeight: 700,
+            color: "rgba(0,0,0,0.15)",
+            letterSpacing: { xs: 0.5, sm: 1.5 },
+            textTransform: "uppercase",
+            userSelect: "none",
+            pointerEvents: "none",
+          }}
+        >
+          {formValues.value.cotizacionId}
+        </Typography>
+
         <Grid item>
           <Typography
             variant="h5"
@@ -85,11 +102,23 @@ export default function VistaCotWeb() {
       >
         Barranquilla, {formValues.value.fecha}
         <br />
-        Señores: {formValues.value.empresa}
+        {formValues.value.tipo === "empresa" ? "Señores" : "Nombre"}:{" "}
+        {formValues.value.empresa}
         <br />
-        Nit: {formValues.value.nit}
+        {formValues.value.tipo === "empresa" ? "NIT" : "Cédula"}:{" "}
+        {formValues.value.nit}
         <br />
-        Obra: {formValues.value.direccion}
+        Tel: {formValues.value.telefono}
+        <br />
+        {formValues.value.tipo === "empresa" ? "Obra" : "Dirección"}:{" "}
+        {formValues.value.direccion} {formValues.value.barrio}
+        {formValues.value.otrosDatos && `, ${formValues.value.otrosDatos}`}
+        <br />
+        {formValues.value.municipio}
+        {formValues.value.municipio && formValues.value.departamento
+          ? ", "
+          : ""}
+        {formValues.value.departamento}
       </Typography>
 
       <Typography
@@ -117,7 +146,8 @@ export default function VistaCotWeb() {
                 whiteSpace: "normal",
               }}
             >
-              {item.quantity} {item.description}
+              {item.quantity} {item.description} x{" "}
+              {item.day === "1" ? `${item.day} día` : `${item.day} días`}
             </Typography>
           </Grid>
 
@@ -126,6 +156,87 @@ export default function VistaCotWeb() {
           </Grid>
         </Grid>
       ))}
+
+      <Typography
+        variant="subtitle1"
+        sx={{
+          textAlign: "right",
+          mt: "20px",
+        }}
+      >
+        Subtotal: {formValues.value.subtotal}
+      </Typography>
+
+      <Box sx={{ mt: 2 }}>
+        <Grid
+          container
+          sx={{
+            borderBottom: "1px solid #ccc",
+          }}
+        >
+          <Grid item xs={6}>
+            <Typography variant="subtitle2">Iva</Typography>
+          </Grid>
+
+          <Grid item xs={6} sx={{ textAlign: "right" }}>
+            <Typography variant="subtitle2">
+              {Number(formValues.value.ivaNumero).toLocaleString("es-CO", {
+                style: "currency",
+                currency: "COP",
+              })}
+            </Typography>
+          </Grid>
+        </Grid>
+      </Box>
+
+      <Box sx={{ mt: 2 }}>
+        <Grid
+          container
+          sx={{
+            borderBottom: "1px solid #ccc",
+          }}
+        >
+          <Grid item xs={6}>
+            <Typography variant="subtitle2">Depósito</Typography>
+          </Grid>
+
+          <Grid item xs={6} sx={{ textAlign: "right" }}>
+            <Typography variant="subtitle2">
+              {Number(formValues.value.valorDeposito).toLocaleString("es-CO", {
+                style: "currency",
+                currency: "COP",
+              })}
+            </Typography>
+          </Grid>
+        </Grid>
+      </Box>
+
+      <Box sx={{ mt: 2 }}>
+        <Grid
+          container
+          sx={{
+            borderBottom: "1px solid #ccc",
+          }}
+        >
+          <Grid item xs={6}>
+            <Typography variant="subtitle2">
+              Transporte: {formValues.value.transporte}
+            </Typography>
+          </Grid>
+
+          <Grid item xs={6} sx={{ textAlign: "right" }}>
+            <Typography variant="subtitle2">
+              {Number(formValues.value.valorTransporte).toLocaleString(
+                "es-CO",
+                {
+                  style: "currency",
+                  currency: "COP",
+                },
+              )}
+            </Typography>
+          </Grid>
+        </Grid>
+      </Box>
 
       <Typography
         variant="subtitle1"

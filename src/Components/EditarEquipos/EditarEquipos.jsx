@@ -1,8 +1,7 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { useLocation } from "react-router-dom";
+import { useDispatch } from "react-redux";
 import {
-  Snackbar,
-  Alert,
   Box,
   Typography,
   Button,
@@ -10,6 +9,8 @@ import {
   Grid,
   useTheme,
   Divider,
+  Stack,
+  Chip,
 } from "@mui/material";
 import {
   getStorage,
@@ -19,28 +20,33 @@ import {
   deleteObject,
 } from "firebase/storage";
 import { getFirestore, doc, updateDoc } from "firebase/firestore";
+import { fetchEquiposData } from "../../Store/Slices/equiposSlice";
+import useSnackbar from "../../Hooks/useSnackbar";
+import AppSnackbar from "../AppSnackbar/AppSnackbar";
+import LoadingLogo from "../LoadingLogo/LoadingLogo";
 
 const EditarEquipo = () => {
   const location = useLocation();
-  const nameInputRef = useRef(null);
-  const descriptionInputRef = useRef(null);
+  const dispatch = useDispatch();
   const [equipoSeleccionado, setEquipoSeleccionado] = useState(
     () => location.state?.equipo || null
   );
   const theme = useTheme();
-  const [openSnackbar, setOpenSnackbar] = useState(false);
-  const [snackbarMessage, setSnackbarMessage] = useState("");
-  const [snackbarSeverity, setSnackbarSeverity] = useState("success");
-  // console.log("Estado equipo Seleccionado:", equipoSeleccionado);
-  
+  const [loading, setLoading] = useState(false);
+  const { snackbar, showSnackbar, closeSnackbar } = useSnackbar("success");
+
   const [formData, setFormData] = useState({
     id: "",
     name: "",
     description: "",
     images: [],
+    varianteNombre: "",
+    variantes: [],
+    textoExtra: "",
+    subtitulo: "",
   });
+  const [nuevaVarianteValor, setNuevaVarianteValor] = useState("");
 
-  // console.log("Estado Equipo Editado:", formData);
   useEffect(() => {
     if (equipoSeleccionado) {
       setFormData({
@@ -54,6 +60,10 @@ const EditarEquipo = () => {
           file: null,
           isNew: false,
         })),
+        varianteNombre: equipoSeleccionado.varianteNombre || "",
+        variantes: equipoSeleccionado.variantes || [],
+        textoExtra: equipoSeleccionado.textoExtra || "",
+        subtitulo: equipoSeleccionado.subtitulo || "",
       });
     }
   }, [equipoSeleccionado]);
@@ -66,16 +76,23 @@ const EditarEquipo = () => {
     }));
   };
 
-  const handleImputRestName = () => {
+  const handleAddVariante = () => {
+    const valor = nuevaVarianteValor.trim();
+    if (!valor || formData.variantes.includes(valor)) {
+      setNuevaVarianteValor("");
+      return;
+    }
     setFormData((prev) => ({
       ...prev,
-      name: equipoSeleccionado.name,
+      variantes: [...prev.variantes, valor],
     }));
+    setNuevaVarianteValor("");
   };
-  const handleImputRestDescription = () => {
+
+  const handleRemoveVariante = (indexToRemove) => {
     setFormData((prev) => ({
       ...prev,
-      description: equipoSeleccionado.description,
+      variantes: prev.variantes.filter((_, i) => i !== indexToRemove),
     }));
   };
 
@@ -164,18 +181,6 @@ const EditarEquipo = () => {
     }
   };
 
-  const handleConfirmImageName = () => {
-    if (editingImageIndex !== null) {
-      const updatedImages = [...formData.images];
-      updatedImages[editingImageIndex].name = tempImageName;
-      setFormData((prev) => ({
-        ...prev,
-        images: updatedImages,
-      }));
-      setEditingImageIndex(null);
-    }
-  };
-
   const eliminarImagenStorage = async (path) => {
     try {
       const storage = getStorage();
@@ -191,10 +196,8 @@ const EditarEquipo = () => {
     const subidas = await Promise.all(
       imagenes.map(async (img) => {
         if (!img.isNew) return img;
-        console.log("🟢 Imagen no modificada:", img);
 
         if (img.path) {
-          console.log("🟢 Imagen path:", img.path);
           await eliminarImagenStorage(img.path);
         }
 
@@ -215,9 +218,9 @@ const EditarEquipo = () => {
   };
 
   const actualizarEquipoConCambios = async (formData, equipoId) => {
+    setLoading(true);
     try {
       const db = getFirestore();
-      console.log("formData.url:", formData.url);
       await Promise.all(
         imagenesEliminadas.map(async (path) => {
           await eliminarImagenStorage(path);
@@ -240,24 +243,35 @@ const EditarEquipo = () => {
         description: formData.description,
         images: imagenesFinalesFiltradas,
         nameLowerCase: formData.name.toLowerCase(),
+        varianteNombre: (formData.varianteNombre || "").trim(),
+        variantes: formData.variantes || [],
+        textoExtra: (formData.textoExtra || "").trim(),
+        subtitulo: (formData.subtitulo || "").trim(),
       };
 
       const equipoRef = doc(db, "equipos", equipoId);
       await updateDoc(equipoRef, datosActualizados);
 
-      setSnackbarMessage("Equipo actualizado con éxito");
-      setSnackbarSeverity("success");
-      setOpenSnackbar(true);
+      // El catálogo de equipos vive en Redux y solo se carga una vez por
+      // sesión; sin este refresh, el resto de la app (kiosco, selector de
+      // equipos, etc.) seguiría mostrando las imágenes viejas hasta recargar.
+      dispatch(fetchEquiposData());
 
-      console.log("✅ Equipo actualizado con éxito.");
+      showSnackbar("Equipo actualizado con éxito", "success");
     } catch (error) {
       console.error("❌ Error al actualizar el equipo:", error);
+    } finally {
+      setLoading(false);
     }
     setFormData({
       id: "",
       name: "",
       description: "",
       images: [],
+      varianteNombre: "",
+      variantes: [],
+      textoExtra: "",
+      subtitulo: "",
     });
     setEquipoSeleccionado(null);
     setEditingImageIndex(null);
@@ -265,20 +279,34 @@ const EditarEquipo = () => {
   };
 
   const cambiarOrden = () => {
-    const nuevaLista = [];
-
     const indicesActuales = Object.keys(newIndices);
     const totalImagenes = formData.images.length;
 
     if (indicesActuales.length !== totalImagenes) {
-      setSnackbarMessage(
-        "Debes definir el nuevo índice para todas las imágenes."
+      showSnackbar(
+        "Debes definir el nuevo índice para todas las imágenes.",
+        "warning",
       );
-      setSnackbarSeverity("warning");
-      setOpenSnackbar(true);
       return;
     }
 
+    // Si dos imágenes quedan con la misma posición nueva, una pisaría a la
+    // otra y la perderíamos en silencio: se valida antes de aplicar.
+    const nuevosValores = Object.values(newIndices);
+    const posicionesUnicas = new Set(nuevosValores);
+    const posicionesValidas = nuevosValores.every(
+      (valor) => Number.isInteger(valor) && valor >= 0 && valor < totalImagenes,
+    );
+
+    if (!posicionesValidas || posicionesUnicas.size !== nuevosValores.length) {
+      showSnackbar(
+        `Cada imagen debe tener una posición distinta, entre 1 y ${totalImagenes}.`,
+        "warning",
+      );
+      return;
+    }
+
+    const nuevaLista = [];
     const copiaImagenes = [...formData.images];
     Object.entries(newIndices).forEach(([indexOriginal, nuevoIndex]) => {
       nuevaLista[nuevoIndex] = copiaImagenes[indexOriginal];
@@ -290,13 +318,7 @@ const EditarEquipo = () => {
     }));
 
     setNewIndices({});
-    setSnackbarMessage("Nuevo orden aplicado.");
-    setSnackbarSeverity("success");
-    setOpenSnackbar(true);
-  };
-
-  const handleCloseSnackbar = () => {
-    setOpenSnackbar(false);
+    showSnackbar("Nuevo orden aplicado.", "success");
   };
 
   const [originalImageBeforeEdit, setOriginalImageBeforeEdit] = useState(null);
@@ -306,6 +328,8 @@ const EditarEquipo = () => {
   const [nuevaImagenTemporal, setNuevaImagenTemporal] = useState(null);
   const [nombreTemporal, setNombreTemporal] = useState("");
   const [newIndices, setNewIndices] = useState({});
+
+  if (loading) return <LoadingLogo text="Actualizando equipo..." />;
 
   return (
     <Box sx={{ padding: 2 }}>
@@ -323,51 +347,18 @@ const EditarEquipo = () => {
           <Grid container spacing={2} sx={{ mt: 1 }}>
             <Grid item xs={12}>
               <TextField
-                inputRef={nameInputRef}
                 name="name"
+                label="Nombre del equipo"
                 value={formData.name}
                 onChange={handleInputChange}
                 fullWidth
               />
             </Grid>
 
-            <Grid item xs={6}>
-              <Button
-                variant="contained"
-                fullWidth
-                onClick={() => {
-                  setFormData({ ...formData, name: "" });
-                  setTimeout(() => {
-                    nameInputRef.current?.focus();
-                  }, 0);
-                }}
-                sx={{ flex: 1, whiteSpace: "nowrap" }}
-              >
-                Editar Nombre
-              </Button>
-            </Grid>
-
-            <Grid item xs={6}>
-              <Button
-                variant="danger"
-                fullWidth
-                onClick={handleImputRestName}
-                sx={{ flex: 1, whiteSpace: "nowrap" }}
-              >
-                Cancelar Edicion
-              </Button>
-            </Grid>
-
-            <Grid
-              item
-              xs={12}
-              sx={{
-                mt: 2,
-              }}
-            >
+            <Grid item xs={12} sx={{ mt: 2 }}>
               <TextField
-                inputRef={descriptionInputRef}
                 name="description"
+                label="Descripción del equipo"
                 value={formData.description}
                 onChange={handleInputChange}
                 fullWidth
@@ -376,31 +367,74 @@ const EditarEquipo = () => {
               />
             </Grid>
 
-            <Grid item xs={6}>
-              <Button
-                variant="contained"
+            <Grid item xs={12} sx={{ mt: 2 }}>
+              <TextField
+                name="varianteNombre"
+                label="Nombre de la variante (opcional, ej. Tamaño, Color)"
+                value={formData.varianteNombre}
+                onChange={handleInputChange}
                 fullWidth
-                onClick={() => {
-                  setFormData({ ...formData, description: "" });
-                  setTimeout(() => {
-                    descriptionInputRef.current?.focus();
-                  }, 0);
-                }}
-                sx={{ flex: 1, whiteSpace: "nowrap" }}
-              >
-                Editar Descripción
-              </Button>
+              />
             </Grid>
 
-            <Grid item xs={6}>
-              <Button
-                variant="danger"
+            <Grid item xs={12}>
+              <Box sx={{ display: "flex", gap: 1, width: "100%" }}>
+                <TextField
+                  name="nuevaVarianteValor"
+                  label="Valor de la variante (ej. 1.20m)"
+                  value={nuevaVarianteValor}
+                  onChange={(e) => setNuevaVarianteValor(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleAddVariante();
+                    }
+                  }}
+                  fullWidth
+                />
+                <Button variant="contained" onClick={handleAddVariante}>
+                  Agregar
+                </Button>
+              </Box>
+
+              {formData.variantes.length > 0 && (
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  flexWrap="wrap"
+                  useFlexGap
+                  sx={{ width: "100%", mt: 2 }}
+                >
+                  {formData.variantes.map((variante, index) => (
+                    <Chip
+                      key={`${variante}-${index}`}
+                      label={variante}
+                      onDelete={() => handleRemoveVariante(index)}
+                    />
+                  ))}
+                </Stack>
+              )}
+
+              <TextField
+                name="textoExtra"
+                label="Texto extra (opcional)"
+                value={formData.textoExtra}
+                onChange={handleInputChange}
                 fullWidth
-                onClick={handleImputRestDescription}
-                sx={{ flex: 1, whiteSpace: "nowrap" }}
-              >
-                Cancelar Edicion
-              </Button>
+                multiline
+                rows={2}
+                sx={{ mt: 2 }}
+              />
+
+              <TextField
+                name="subtitulo"
+                label="Subtítulo para cotización/PDF (opcional, no se muestra al público)"
+                helperText="Se usa en vez del nombre del catálogo al generar la cotización/PDF. Útil cuando el nombre del catálogo es informal (ej. 'RANA' → 'Vibrocompactador tipo rana'). Si se deja vacío, se sigue usando la descripción."
+                value={formData.subtitulo}
+                onChange={handleInputChange}
+                fullWidth
+                sx={{ mt: 2 }}
+              />
             </Grid>
           </Grid>
 
@@ -439,23 +473,24 @@ const EditarEquipo = () => {
                         <Typography variant="body2">{image.name}</Typography>
 
                         <Typography variant="body2" sx={{ mb: 2 }}>
-                          Posición: {index}
+                          Posición: {index + 1}
                         </Typography>
 
                         <TextField
+                          name={`nuevaPosicion-${index}`}
                           label="Nueva Posición"
                           type="number"
                           fullWidth
-                          value={newIndices[index] ?? ""}
+                          value={newIndices[index] !== undefined ? newIndices[index] + 1 : ""}
                           onChange={(e) =>
                             setNewIndices({
                               ...newIndices,
-                              [index]: Number(e.target.value),
+                              [index]: Number(e.target.value) - 1,
                             })
                           }
                           inputProps={{
-                            min: 0,
-                            max: formData.images.length - 1,
+                            min: 1,
+                            max: formData.images.length,
                           }}
                         />
 
@@ -512,6 +547,7 @@ const EditarEquipo = () => {
                             ) : (
                               <>
                                 <TextField
+                                  name={`imagenNombre-${index}`}
                                   label="Nombre de la imagen"
                                   fullWidth
                                   value={formData.images[index]?.name || ""}
@@ -567,9 +603,7 @@ const EditarEquipo = () => {
                                 color="primary"
                                 fullWidth
                                 onClick={() => {
-                                  handleConfirmImageName;
                                   setEditingImageIndex(null);
-                                  console.log("imagenes guardadas:", formData);
                                 }}
                                 sx={{ flex: 1, whiteSpace: "nowrap" }}
                               >
@@ -643,6 +677,7 @@ const EditarEquipo = () => {
                 />
 
                 <TextField
+                  name="nombreImagenNueva"
                   label="Nombre de la imagen"
                   value={nombreTemporal}
                   onChange={(e) => setNombreTemporal(e.target.value)}
@@ -709,7 +744,13 @@ const EditarEquipo = () => {
                 fullWidth
                 onClick={() => {
                   if (equipoSeleccionado) {
-                    setFormData(equipoSeleccionado);
+                    setFormData({
+                      ...equipoSeleccionado,
+                      varianteNombre: equipoSeleccionado.varianteNombre || "",
+                      variantes: equipoSeleccionado.variantes || [],
+                      textoExtra: equipoSeleccionado.textoExtra || "",
+                      subtitulo: equipoSeleccionado.subtitulo || "",
+                    });
                   }
                   setOriginalImageBeforeEdit(null);
                   setEditingImageIndex(null);
@@ -724,20 +765,7 @@ const EditarEquipo = () => {
           </Grid>
         </Grid>
         
-        <Snackbar
-          open={openSnackbar}
-          autoHideDuration={4000}
-          onClose={handleCloseSnackbar}
-          anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-        >
-          <Alert
-            onClose={handleCloseSnackbar}
-            severity={snackbarSeverity}
-            sx={{ width: "100%" }}
-          >
-            {snackbarMessage}
-          </Alert>
-        </Snackbar>
+        <AppSnackbar snackbar={snackbar} onClose={closeSnackbar} />
       </Box>
     </Box>
   );

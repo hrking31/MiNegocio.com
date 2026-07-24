@@ -17,7 +17,7 @@ export const fetchEquiposData = createAsyncThunk(
       console.error("Error al obtener los datos de equipos:", error);
       return thunkAPI.rejectWithValue(error.message);
     }
-  }
+  },
 );
 
 const equiposSlice = createSlice({

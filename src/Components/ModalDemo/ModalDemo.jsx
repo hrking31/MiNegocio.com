@@ -29,7 +29,7 @@ export default function ModalDemo({ open, onClose }) {
           <DialogContentText component="div">
             <Box>
               <Typography variant="body1">
-                <strong>Usuario:</strong> admin@gmail.com
+                <strong>Usuario:</strong> demo@gmail.com
               </Typography>
 
               <Typography

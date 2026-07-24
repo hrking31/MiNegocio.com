@@ -17,7 +17,7 @@ export default function Footer() {
       component="footer"
       sx={{
         textAlign: "center",
-        mt: 6,
+        // mt: 6,
         pt: 4,
         pb: 1,
         backgroundColor: theme.palette.background.paper,
@@ -59,14 +59,13 @@ export default function Footer() {
           mt: 0.5,
         }}
       >
-        La solución todo en uno para gestionar tu negocio, productos, y
-        clientes.
+        La solución todo en uno para gestionar tu negocio, productos, y clientes.
       </Typography>
 
       <Box sx={{ mt: 1 }}>
         <Typography variant="subtitle3">
           📍 Cra. 68 #74-158, Barranquilla, Colombia.
-        </Typography>{" "}
+        </Typography>
         <Typography variant="subtitle3">
           🕒 Lunes: 8:00 AM - 6:00 PM | Sábado: 8:00 AM - 2:00 PM
         </Typography>

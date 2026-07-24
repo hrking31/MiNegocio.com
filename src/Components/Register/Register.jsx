@@ -1,13 +1,9 @@
 import { useState } from "react";
-import { useAuth } from "../../Context/AuthContext";
-import { useNavigate } from "react-router-dom";
 import LoadingLogo from "../../Components/LoadingLogo/LoadingLogo";
 import {
   Box,
   TextField,
   Button,
-  Snackbar,
-  Alert,
   Typography,
   MenuItem,
   Select,
@@ -19,10 +15,12 @@ import {
 } from "@mui/material";
 import { FaEye, FaEyeSlash } from "react-icons/fa";
 import { useDispatch, useSelector } from "react-redux";
-import { doc, setDoc } from "firebase/firestore";
-import { db } from "../../Components/Firebase/Firebase";
+import { httpsCallable } from "firebase/functions";
+import { functions } from "../../Components/Firebase/Firebase";
 import { togglePasswordVisibility } from "../../Store/Slices/passwordSlice";
 import RolesPermisos from "../RolesPermisos/RolesPermisos";
+import useSnackbar from "../../Hooks/useSnackbar";
+import AppSnackbar from "../AppSnackbar/AppSnackbar";
 
 export default function Register() {
   const dispatch = useDispatch();
@@ -30,25 +28,16 @@ export default function Register() {
   const [user, setUser] = useState({ name: "", email: "", password: "" });
   const [roleSeleccionado, setRoleSeleccionado] = useState("");
   const [generoSeleccionado, setGeneroSeleccionado] = useState("");
-  const [snackbar, setSnackbar] = useState({
-    open: false,
-    message: "",
-    severity: "error",
-  });
+  const { snackbar, showSnackbar, closeSnackbar } = useSnackbar("error");
   const [loading, setLoading] = useState(false);
 
   const passwordVisible = useSelector((state) => state.password);
   const passwordType = passwordVisible ? "text" : "password";
 
-  const { signup } = useAuth();
-  const navigate = useNavigate();
+  const createUser = httpsCallable(functions, "createUser");
 
   const handleChange = ({ target: { name, value } }) => {
     setUser((prev) => ({ ...prev, [name]: value }));
-  };
-
-  const handleCloseSnackbar = () => {
-    setSnackbar((prev) => ({ ...prev, open: false }));
   };
 
   const isValidEmail = (email) => {
@@ -58,86 +47,58 @@ export default function Register() {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    setSnackbar({ open: false, message: "", severity: "error" });
+    closeSnackbar();
 
     const permisos = RolesPermisos[roleSeleccionado];
 
     if (!user.name.trim()) {
-      setSnackbar({
-        open: true,
-        message: "Por favor, ingrese un nombre válido.",
-        severity: "error",
-      });
+      showSnackbar("Por favor, ingrese un nombre válido.");
       return;
     }
 
     if (!isValidEmail(user.email)) {
-      setSnackbar({
-        open: true,
-        message: "Formato de correo no válido",
-        severity: "error",
-      });
+      showSnackbar("Formato de correo no válido");
       return;
     }
 
     if (user.password.length < 6) {
-      setSnackbar({
-        open: true,
-        message: "La contraseña debe tener al menos 6 caracteres",
-        severity: "error",
-      });
+      showSnackbar("La contraseña debe tener al menos 6 caracteres");
       return;
     }
 
     if (!roleSeleccionado) {
-      setSnackbar({
-        open: true,
-        message: "Por favor, selecciona un rol",
-        severity: "error",
-      });
+      showSnackbar("Por favor, selecciona un rol");
       return;
     }
 
     try {
       setLoading(true);
-      const newUserCredential = await signup(user.email, user.password);
-      const uid = newUserCredential.user.uid;
-
-      await setDoc(doc(db, "users", uid), {
+      await createUser({
+        email: user.email,
+        password: user.password,
         name: user.name,
         genero: generoSeleccionado,
-        email: user.email,
         role: roleSeleccionado,
         permisos,
       });
 
-      setSnackbar({
-        open: true,
-        message: "Usuario registrado con éxito",
-        severity: "success",
-      });
+      showSnackbar("Usuario registrado con éxito", "success");
 
-      setTimeout(() => navigate("/home"), 1500);
+      setUser({ name: "", email: "", password: "" });
+      setRoleSeleccionado("");
+      setGeneroSeleccionado("");
     } catch (error) {
       if (error.code === "auth/email-already-in-use") {
-        setSnackbar({
-          open: true,
-          message: "El correo ya está registrado",
-          severity: "error",
-        });
+        showSnackbar("El correo ya está registrado");
       } else {
-        setSnackbar({
-          open: true,
-          message: "Error al crear la cuenta: " + error.message,
-          severity: "error",
-        });
+        showSnackbar("Error al crear la cuenta: " + error.message);
       }
     } finally {
       setLoading(false);
     }
   };
 
-  if (loading) return <LoadingLogo />;
+  if (loading) return <LoadingLogo text="Creando usuario..." />;
 
   return (
     <Box
@@ -145,27 +106,33 @@ export default function Register() {
       onSubmit={handleSubmit}
       maxWidth={400}
       mx="auto"
+      p={3}
+      pt={{ xs: 6, sm: 3 }}
       display="flex"
       flexDirection="column"
       gap={2}
     >
       <Typography variant="h5" align="center" gutterBottom>
-        Registro
+        Registrar Nuevo Personal
       </Typography>
 
       <TextField
         label="Nombre"
         name="name"
         type="text"
+        autoComplete="off"
         value={user.name}
         onChange={handleChange}
         fullWidth
       />
 
       <FormControl fullWidth>
-        <InputLabel id="genero-label">Género</InputLabel>
+        <InputLabel id="genero-label" htmlFor="genero-input">
+          Género
+        </InputLabel>
         <Select
           labelId="genero-label"
+          inputProps={{ id: "genero-input" }}
           label="Género"
           name="genero"
           value={generoSeleccionado || ""}
@@ -189,6 +156,7 @@ export default function Register() {
         label="Correo"
         name="email"
         type="email"
+        autoComplete="off"
         value={user.email}
         onChange={handleChange}
         fullWidth
@@ -198,6 +166,7 @@ export default function Register() {
         label="Contraseña"
         name="password"
         type={passwordType}
+        autoComplete="new-password"
         value={user.password}
         onChange={handleChange}
         fullWidth
@@ -216,13 +185,16 @@ export default function Register() {
       />
 
       <FormControl fullWidth>
-        <InputLabel id="rol-label">Rol</InputLabel>
+        <InputLabel id="rol-label" htmlFor="rol-input">
+          Rol del Usuario
+        </InputLabel>
         <Select
           labelId="rol-label"
+          inputProps={{ id: "rol-input" }}
           name="role"
           value={roleSeleccionado || ""}
           onChange={(e) => setRoleSeleccionado(e.target.value)}
-          label="Rol"
+          label="Rol del Usuario"
         >
           <MenuItem value="" disabled>
             Selecciona un Rol
@@ -241,7 +213,7 @@ export default function Register() {
           </MenuItem>
 
           <MenuItem value="gestorFacturacion">
-            <Tooltip title="Cotizaciones y Cuentas de Cobro" placement="right">
+            <Tooltip title="Cotizaciones, Cuentas de Cobro y Cartera" placement="right">
               <Box component="span">Gestor Facturación</Box>
             </Tooltip>
           </MenuItem>
@@ -258,38 +230,7 @@ export default function Register() {
         Registrar
       </Button>
 
-      <Snackbar
-        open={snackbar.open}
-        autoHideDuration={4000}
-        onClose={handleCloseSnackbar}
-        anchorOrigin={{ vertical: "top", horizontal: "center" }}
-        sx={{
-          "&.MuiSnackbar-root": {
-            position: "fixed",
-            top: "50% !important",
-            left: "50% !important",
-            transform: "translate(-50%, -50%)",
-            zIndex: 1300,
-          },
-        }}
-      >
-        <Alert
-          onClose={handleCloseSnackbar}
-          severity={snackbar.severity}
-          variant="filled"
-          sx={{
-            width: "100%",
-            bgcolor: (theme) =>
-              theme.palette[snackbar.severity]?.main ||
-              theme.palette.primary.main,
-            color: (theme) =>
-              theme.palette[snackbar.severity]?.contrastText ||
-              theme.palette.primary.contrastText,
-          }}
-        >
-          {snackbar.message}
-        </Alert>
-      </Snackbar>
+      <AppSnackbar snackbar={snackbar} onClose={closeSnackbar} />
     </Box>
   );
 }

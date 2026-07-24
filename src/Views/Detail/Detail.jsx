@@ -1,27 +1,27 @@
+import {
+  Typography,
+  Box,
+  Divider,
+  useTheme,
+  useMediaQuery,
+} from "@mui/material";
 import { useState, useEffect } from "react";
 import { useParams } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { fetchDetailData } from "../../Store/Slices/detailSlice";
 import DetailGallery from "../../Components/DetailGallery/DetailGallery";
 import LoadingLogo from "../../Components/LoadingLogo/LoadingLogo";
-import {
-  Grid,
-  Typography,
-  Box,
-  Snackbar,
-  Alert,
-  Divider,
-  useTheme,
-  useMediaQuery,
-} from "@mui/material";
 import ButtonContacto from "../../Components/ButtonContacto/ButtonContacto";
 import Footer from "../../Components/Footer/Footer";
 import ProductCardDetail from "../../Components/ProductCardDetail/ProductCardDetail.jsx";
+import useSnackbar from "../../Hooks/useSnackbar";
+import AppSnackbar from "../../Components/AppSnackbar/AppSnackbar";
 
 export default function Detail() {
   const { id } = useParams();
   const dispatch = useDispatch();
   const theme = useTheme();
+  const [isGalleryFullscreen, setIsGalleryFullscreen] = useState(false);
   const isFullScreen = useMediaQuery("(max-width:915px)");
   const isMobile = useMediaQuery("(max-width:1024px)");
 
@@ -31,11 +31,7 @@ export default function Detail() {
     error,
   } = useSelector((state) => state.equipoDetail);
 
-  const [snackbarProps, setSnackbarProps] = useState({
-    open: false,
-    message: "",
-    severity: "success",
-  });
+  const { snackbar, showSnackbar, closeSnackbar } = useSnackbar("success");
 
   useEffect(() => {
     dispatch(fetchDetailData(id));
@@ -43,126 +39,133 @@ export default function Detail() {
 
   useEffect(() => {
     if (error) {
-      setSnackbarProps({
-        open: true,
-        message: error,
-        severity: "error",
-      });
+      showSnackbar(error, "error");
     }
-  }, [error]);
+  }, [error, showSnackbar]);
 
-  const handleCloseSnackbar = () => {
-    setSnackbarProps((prev) => ({ ...prev, open: false }));
-  };
-
-  if (loading || !equipo) return <LoadingLogo />;
+  if (loading || !equipo) return <LoadingLogo text="Cargando datos del equipo..." />;
 
   return (
     <Box
       sx={{
         display: "flex",
         flexDirection: "column",
-        justifyContent: "space-between",
+        height: { xs: "auto", lg: "100dvh" },
+        minHeight: { xs: "100vh", lg: "auto" },
+        pt: isFullScreen ? 0 : { md: 8, lg: 9 },
+        pb: isFullScreen ? { xs: 7, sm: 8 } : 0,
+        overflow: { xs: "visible", lg: "hidden" },
         boxSizing: "border-box",
-        overflow: "auto",
-        pt: isFullScreen ? { xs: 0, sm: 0 } : 8,
-        pb: isFullScreen ? { xs: 6, sm: 7 } : 0,
-        // border: "2px solid red",
+        // border: "2px solid red ",
       }}
     >
       <Box
         sx={{
-          flexGrow: 1,
-          p: isMobile ? 0 : 2,
+          flex: { lg: 1 },
+          minHeight: { xs: "auto", lg: 0 },
+          display: "flex",
+          flexDirection: { xs: "column", lg: "row" },
+          overflow: { xs: "visible", lg: "hidden" },
           // border: "2px solid red",
         }}
       >
-        <Grid container>
-          <Grid
-            item
-            xs={12}
-            md={isMobile ? 12 : 5}
+        <Box
+          sx={{
+            flexShrink: 0,
+            width: { xs: "100%", lg: "41.6667%" },
+            p: isMobile ? 0 : 2,
+            display: "flex",
+            justifyContent: "center",
+            overflow: { xs: "visible", lg: "hidden" },
+            // border: "2px solid red",
+          }}
+        >
+          <Box sx={{ width: "100%" }}>
+            <DetailGallery
+              isFullscreen={isGalleryFullscreen}
+              setIsFullscreen={setIsGalleryFullscreen}
+            />
+          </Box>
+        </Box>
+
+        <Box
+          sx={{
+            flex: { lg: 1 },
+            minHeight: { xs: "auto", lg: 0 },
+            minWidth: 0,
+            overflowY: { xs: "visible", lg: "auto" },
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "flex-start",
+            p: 2,
+            // border: "2px solid red",
+          }}
+        >
+          <Typography
+            variant="h5"
             sx={{
-              display: "flex",
-              alignItems: "center",
-              // border: "2px solid red",
+              textAlign: isMobile ? "center" : "left",
+              lineHeight: 1.6,
+              overflowWrap: "break-word",
+              wordBreak: "break-word",
+              hyphens: "auto",
+              whiteSpace: "pre-line",
             }}
           >
-            <DetailGallery />
-          </Grid>
+            {equipo.name}
+          </Typography>
 
-          <Grid
-            item
-            xs={12}
-            md={isMobile ? 12 : 7}
+          <Divider sx={{ my: 2 }} />
+
+          <Typography
+            variant="body1"
             sx={{
-              display: "flex",
-              flexDirection: "column",
-              justifyContent: "center",
-              p: 2,
-              // border: "2px solid red",
+              pl: 1,
+              overflowWrap: "break-word",
+              wordBreak: "break-word",
+              hyphens: "auto",
+              whiteSpace: "pre-line",
             }}
           >
-            <Typography
-              variant="h5"
-              sx={{
-                textAlign: isMobile ? "center" : "left",
-                lineHeight: 1.6,
-                overflowWrap: "break-word",
-                wordBreak: "break-word",
-                hyphens: "auto",
-                whiteSpace: "pre-line",
+            {equipo.description}
+          </Typography>
+
+          <Divider sx={{ my: 2 }} />
+
+          <ProductCardDetail product={equipo} />
+
+          <Box sx={{ textAlign: "center", pb: 4 }}>
+            <ButtonContacto
+              width={250}
+              fontSize={{
+                md: "1rem",
               }}
-            >
-              {equipo.name}
-            </Typography>
+            />
+          </Box>
 
-            <Divider sx={{ my: 2 }} />
-
-            <Typography
-              variant="body1"
-              sx={{
-                pl: 1,
-                overflowWrap: "break-word",
-                wordBreak: "break-word",
-                hyphens: "auto",
-                whiteSpace: "pre-line",
-              }}
-            >
-              {equipo.description}
-            </Typography>
-
-            <Divider sx={{ my: 2 }} />
-
-            <ProductCardDetail product={equipo} />
-
-            <Box sx={{ textAlign: "center" }}>
-              <ButtonContacto />
-            </Box>
-          </Grid>
-        </Grid>
+          <Typography
+            sx={{
+              fontSize: "1.2rem",
+              fontWeight: "bold",
+              display: "block",
+              textAlign: "center",
+              color:
+                theme.palette.mode === "light"
+                  ? theme.palette.primary.main
+                  : theme.palette.secondary.light,
+            }}
+          >
+            Contáctenos para consultar disponibilidad, tiempos de alquiler,
+            transporte y asesoría sobre el equipo ideal para tu proyecto.
+          </Typography>
+        </Box>
       </Box>
 
-      <Box
-        component="footer"
-        sx={{
-          width: "100%",
-          mt: 2,
-          //  border: "2px solid red"
-        }}
-      >
+      <Box sx={{ flexShrink: 0 }}>
         <Footer />
       </Box>
 
-      <Snackbar
-        open={snackbarProps.open}
-        autoHideDuration={6000}
-        onClose={handleCloseSnackbar}
-      >
-        <Alert onClose={handleCloseSnackbar} severity={snackbarProps.severity}>
-          {snackbarProps.message}
-        </Alert>
-      </Snackbar>
+      <AppSnackbar snackbar={snackbar} onClose={closeSnackbar} />
     </Box>
   );
 }

@@ -1,9 +1,3 @@
-import { useSelector, useDispatch } from "react-redux";
-import {
-  setFormCuentaCobro,
-  setItemsCc,
-  setTotalCc,
-} from "../../Store/Slices/cuentacobroSlice";
 import {
   Box,
   Button,
@@ -12,14 +6,19 @@ import {
   Grid,
   useTheme,
 } from "@mui/material";
+import { useSelector, useDispatch } from "react-redux";
+import {
+  setFormCuentaCobro,
+  setItemsCc,
+  setTotalCc,
+} from "../../Store/Slices/cuentacobroSlice";
 
 export default function CuentaCobro() {
+  const theme = useTheme();
   const dispatch = useDispatch();
   const formValues = useSelector((state) => state.cuentacobro.value);
   const items = useSelector((state) => state.cuentacobro.value.items);
   const total = useSelector((state) => state.cuentacobro.value.total);
-  const theme = useTheme();
-
   const handlerInputChange = (event) => {
     const { name, value } = event.target;
     const updatedFormValues = { ...formValues, [name]: value };
@@ -53,7 +52,7 @@ export default function CuentaCobro() {
   };
 
   const addNewItem = () => {
-    const newItem = { description: "", quantity: "", price: "" };
+  const newItem = { description: "", quantity: 0, price: 0, day: 1 };
     dispatch(setItemsCc([...items, newItem]));
   };
 
@@ -73,11 +72,8 @@ export default function CuentaCobro() {
   return (
     <Box mx="auto" display="flex" flexDirection="column">
       <Box component="form">
-        <Typography variant="h5" color="text.primary">
-          Formulario Cuenta de Cobro
-        </Typography>
 
-        <Grid container spacing={2} sx={{ mt: 2, px: 1 }}>
+        <Grid container spacing={2} sx={{ mt: { xs: 0, md: 1 } }}>
           <Grid item xs={7} sm={6}>
             <TextField
               fullWidth
@@ -144,7 +140,7 @@ export default function CuentaCobro() {
 
         {items.map((item, index) => (
           <Box
-            key={item.id || index}
+            key={index}
             display="flex"
             justifyContent="center"
             sx={{

@@ -7,20 +7,17 @@ import {
   TextField,
   Typography,
   IconButton,
-  Alert,
   useTheme,
 } from "@mui/material";
+import PropTypes from "prop-types";
 import { FaEye, FaEyeSlash } from "react-icons/fa";
 import { useDispatch, useSelector } from "react-redux";
 import { togglePasswordVisibility } from "../../Store/Slices/passwordSlice";
-import { setUserData } from "../../Store/Slices/userSlice";
-import { useAuth } from "../../Context/AuthContext";
-import { doc, getDoc } from "firebase/firestore";
-import { db } from "../Firebase/Firebase";
+import { useAuth } from "../../Context/useAuth";
+import useSnackbar from "../../Hooks/useSnackbar";
+import AppSnackbar from "../AppSnackbar/AppSnackbar";
 
 export default function Login({ onClose }) {
-  const [user, setUser] = useState({ email: "", password: "" });
-  const [error, setError] = useState("");
   const theme = useTheme();
 
   const passwordVisible = useSelector((state) => state.password);
@@ -28,60 +25,62 @@ export default function Login({ onClose }) {
 
   const dispatch = useDispatch();
   const { login } = useAuth();
+  const [user, setUser] = useState({ email: "", password: "" });
+  const { snackbar, showSnackbar, closeSnackbar } = useSnackbar("error");
+  const [, setIsSubmitting] = useState(false);
   const navigate = useNavigate();
 
-  const demoUser = "admin@gmail.com";
+  const demoUser = "demo@gmail.com";
   const demoPassword = "mi.negocio.com";
 
-const handleChange = ({ target: { name, value } }) => {
-  if (name === "email") {
-    if (value === demoUser) {
-      setUser((prev) => ({
-        ...prev,
-        email: value,
-        password: demoPassword,
-      }));
+  const handleChange = ({ target: { name, value } }) => {
+    if (name === "email") {
+      if (value === demoUser) {
+        setUser((prev) => ({
+          ...prev,
+          email: value,
+          password: demoPassword,
+        }));
+      } else {
+        setUser((prev) => ({
+          ...prev,
+          email: value,
+          password: "",
+        }));
+      }
     } else {
-      setUser((prev) => ({
-        ...prev,
-        email: value,
-        password: "", 
-      }));
+      setUser((prev) => ({ ...prev, [name]: value }));
     }
-  } else {
-    setUser((prev) => ({ ...prev, [name]: value }));
-  }
-};
+  };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    onClose();
-    setError("");
+    closeSnackbar();
+    setIsSubmitting(true);
 
     try {
-      const userCredential = await login(user.email, user.password);
-      const { uid, email } = userCredential.user;
+      await login(user.email, user.password);
 
-      const userDocRef = doc(db, "users", uid);
-      const userDoc = await getDoc(userDocRef);
-
-      if (userDoc.exists()) {
-        const { name, genero, role, permisos } = userDoc.data();
-
-        dispatch(setUserData({ uid, email, name, genero, role, permisos }));
-
-        navigate("/adminforms");
-      } else {
-        setError("No se encontró información del usuario en Firestore.");
+      if (typeof onClose === "function") {
+        onClose();
       }
+
+      navigate("/adminforms");
     } catch (error) {
       if (error.code === "auth/wrong-password") {
-        setError("Contraseña incorrecta");
+        showSnackbar("Contraseña incorrecta");
       } else if (error.code === "auth/user-not-found") {
-        setError("Usuario no registrado");
+        showSnackbar("Usuario no registrado");
+      } else if (
+        error.code === "auth/invalid-credential" ||
+        error.code === "auth/invalid-email"
+      ) {
+        showSnackbar("Correo o contraseña incorrectos");
       } else {
-        setError("Error al iniciar sesión");
+        showSnackbar("Error al iniciar sesión. Inténtalo de nuevo.");
       }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -101,11 +100,6 @@ const handleChange = ({ target: { name, value } }) => {
             <Typography variant="h5" sx={{ mt: 2 }}>
               Iniciar sesión en mi cuenta
             </Typography>
-            {error && (
-              <Alert severity="error" sx={{ mt: 2, color: "#b22222" }}>
-                {error}
-              </Alert>
-            )}
           </Grid>
           <Grid item xs={12}>
             <TextField
@@ -114,6 +108,7 @@ const handleChange = ({ target: { name, value } }) => {
               label="Dirección de correo electrónico"
               value={user.email}
               onChange={handleChange}
+              autoComplete="email"
               required
             />
           </Grid>
@@ -124,6 +119,7 @@ const handleChange = ({ target: { name, value } }) => {
               label="Contraseña"
               value={user.password}
               onChange={handleChange}
+              autoComplete="current-password"
               required
               InputProps={{
                 style: { color: theme.palette.text.primary },
@@ -161,6 +157,12 @@ const handleChange = ({ target: { name, value } }) => {
           </Button>
         </Box>
       </form>
+
+      <AppSnackbar snackbar={snackbar} onClose={closeSnackbar} />
     </Box>
   );
 }
+
+Login.propTypes = {
+  onClose: PropTypes.func,
+};

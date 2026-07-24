@@ -1,7 +1,7 @@
-import { useState } from "react";
-import { useDispatch, useSelector } from "react-redux";
 import {
-  Modal,
+  Dialog,
+  DialogContent,
+  DialogActions,
   TextField,
   Button,
   Radio,
@@ -11,16 +11,21 @@ import {
   Box,
   useTheme,
   Divider,
-  Snackbar,
-  Alert,
   MenuItem,
   FormControl,
 } from "@mui/material";
-import { departamentosYMunicipios } from "../RolesPermisos/RolesPermisos";
+import { useState } from "react";
+import PropTypes from "prop-types";
+import { useDispatch, useSelector } from "react-redux";
+import { useLocation } from "react-router-dom";
+import { departamentosYMunicipios } from "../RolesPermisos/departamentosYMunicipios";
 import {
   setCliente,
   actualizarDireccion,
+  actualizarCliente,
 } from "../../Store/Slices/clienteSlice";
+import useSnackbar from "../../Hooks/useSnackbar";
+import AppSnackbar from "../AppSnackbar/AppSnackbar";
 
 const DatosClienteModal = ({
   open,
@@ -32,10 +37,25 @@ const DatosClienteModal = ({
 }) => {
   const theme = useTheme();
   const dispatch = useDispatch();
+  const location = useLocation();
   const cliente = useSelector((state) => state.cliente);
-  const [tipo, setTipo] = useState("");
-  const [nombre, setNombre] = useState("");
-  const [id, setId] = useState("");
+  const isKiosk = location.pathname.toLowerCase().includes("kiosk");
+
+  const guardarEnLocalStorage = (datos) => {
+    if (!isKiosk) {
+      localStorage.setItem("datosCliente", JSON.stringify(datos));
+    }
+  };
+
+  const estadoInicialCliente = {
+    tipo: "",
+    nombre: "",
+    telefono: "",
+    identificacion: "",
+    deposito: true,
+    iva: true,
+  };
+
   const estadoInicialDireccion = {
     departamento: "",
     municipio: "",
@@ -45,40 +65,48 @@ const DatosClienteModal = ({
   };
 
   const clienteInicial = {
-    nombre: "",
-    identificacion: "",
     tipo: "",
+    nombre: "",
+    telefono: "",
+    identificacion: "",
+    deposito: true,
+    iva: true,
     direccion: { ...estadoInicialDireccion },
   };
 
+  const [clienteLocal, setClienteLocal] = useState(estadoInicialCliente);
   const [direccion, setDireccion] = useState(estadoInicialDireccion);
-  const [errors, setErrors] = useState({});
 
-  const [snackbar, setSnackbar] = useState({
-    open: false,
-    message: "",
-    severity: "success",
-  });
+  const [errors, setErrors] = useState({});
+  const { snackbar, showSnackbar, closeSnackbar } = useSnackbar("success");
 
   const direccionVacia = cliente.direccion
     ? Object.values(cliente.direccion).every((valor) => valor.trim?.() === "")
     : true;
 
-  const clienteVacio = ["nombre", "identificacion", "tipo"].every(
-    (campo) => (cliente[campo] ?? "").trim() === ""
+  const clienteVacio = ["nombre", "identificacion", "tipo", "telefono"].every(
+    (campo) => (cliente[campo] ?? "").trim() === "",
   );
 
   const validarCampos = () => {
     const errores = {};
-    if (modoCliente) {
-      if (!tipo.trim()) errores.tipo = "Este campo es obligatorio.";
+    if (modoCliente && clienteVacio) {
+      if (!clienteLocal.tipo?.trim())
+        errores.tipo = "Este campo es obligatorio.";
 
-      if (!nombre.trim()) errores.nombre = "Este campo es obligatorio.";
+      if (!clienteLocal.nombre?.trim())
+        errores.nombre = "Este campo es obligatorio.";
 
-      if (!id.trim()) {
-        errores.id = "Este campo es obligatorio.";
-      } else if (!/^\d{5,20}$/.test(id.trim())) {
-        errores.id = "Debe contener solo números (mínimo 5 dígitos).";
+      if (!clienteLocal.identificacion?.trim()) {
+        errores.identificacion = "Este campo es obligatorio.";
+      } else if (!/^\d{5,20}$/.test(clienteLocal.identificacion?.trim())) {
+        errores.identificacion =
+          "Debe contener solo números (mínimo 5 dígitos).";
+      }
+      if (!clienteLocal.telefono?.trim()) {
+        errores.telefono = "Este campo es obligatorio.";
+      } else if (!/^\d{7,15}$/.test(clienteLocal.telefono?.trim())) {
+        errores.telefono = "Debe contener solo números.";
       }
     } else if (modoDireccion && direccionVacia) {
       if (!direccion.detalle?.trim()) {
@@ -102,14 +130,22 @@ const DatosClienteModal = ({
       }
     } else {
       if (modoAdmin) {
-        if (!tipo.trim()) errores.tipo = "Este campo es obligatorio.";
+        if (!clienteLocal.tipo?.trim())
+          errores.tipo = "Este campo es obligatorio.";
 
-        if (!nombre.trim()) errores.nombre = "Este campo es obligatorio.";
+        if (!clienteLocal.nombre?.trim())
+          errores.nombre = "Este campo es obligatorio.";
 
-        if (!id.trim()) {
-          errores.id = "Este campo es obligatorio.";
-        } else if (!/^\d{5,20}$/.test(id.trim())) {
-          errores.id = "Debe contener solo números (mínimo 5 dígitos).";
+        if (!clienteLocal.identificacion?.trim()) {
+          errores.identificacion = "Este campo es obligatorio.";
+        } else if (!/^\d{5,20}$/.test(clienteLocal.identificacion?.trim())) {
+          errores.identificacion =
+            "Debe contener solo números (mínimo 5 dígitos).";
+        }
+        if (!clienteLocal.telefono?.trim()) {
+          errores.telefono = "Este campo es obligatorio.";
+        } else if (!/^\d{7,15}$/.test(clienteLocal.telefono?.trim())) {
+          errores.telefono = "Debe contener solo números.";
         }
         if (!direccion.detalle?.trim()) {
           errores.detalle = "La dirección es obligatoria.";
@@ -141,18 +177,42 @@ const DatosClienteModal = ({
     if (!validarCampos()) return;
     let datos;
 
-    if (modoCliente) {
+    if (modoCliente && !clienteVacio) {
+      const camposModificados = {};
+
+      if (clienteLocal.nombre.trim()) {
+        camposModificados.nombre = clienteLocal.nombre.trim();
+      }
+
+      if (clienteLocal.telefono.trim()) {
+        camposModificados.telefono = clienteLocal.telefono.trim();
+      }
+
+      if (clienteLocal.identificacion.trim()) {
+        camposModificados.identificacion = clienteLocal.identificacion.trim();
+      }
+
+      if (clienteLocal.tipo.trim()) {
+        camposModificados.tipo = clienteLocal.tipo.trim();
+      }
+
+      if (Object.keys(camposModificados).length > 0) {
+        dispatch(actualizarCliente(camposModificados));
+
+        const clienteActualizado = {
+          ...cliente,
+          ...camposModificados,
+        };
+
+        guardarEnLocalStorage(clienteActualizado);
+      }
+    } else if (modoCliente) {
       const datosCliente = {
         ...cliente,
-        tipo,
-        nombre,
-        identificacion: id,
+        ...clienteLocal,
       };
       dispatch(setCliente(datosCliente));
-      localStorage.setItem("datosCliente", JSON.stringify(datosCliente));
-      setTipo("");
-      setNombre("");
-      setId("");
+      guardarEnLocalStorage(datosCliente);
     } else if (modoDireccion && !direccionVacia) {
       const direccionAnterior = cliente.direccion || {};
       const camposModificados = {};
@@ -179,10 +239,7 @@ const DatosClienteModal = ({
           direccion: direccionActualizada,
         };
 
-        localStorage.setItem(
-          "datosCliente",
-          JSON.stringify(clienteActualizado)
-        );
+        guardarEnLocalStorage(clienteActualizado);
       }
     } else if (modoDireccion) {
       const datosDireccion = {
@@ -198,31 +255,23 @@ const DatosClienteModal = ({
         direccion: datosDireccion,
       };
       dispatch(setCliente(nuevoCliente));
-      localStorage.setItem("datosCliente", JSON.stringify(nuevoCliente));
+      guardarEnLocalStorage(nuevoCliente);
     } else {
       datos = {
-        tipo,
-        nombre,
+        ...clienteLocal,
         direccion,
-        identificacion: id,
       };
       dispatch(setCliente(datos));
-      localStorage.setItem("datosCliente", JSON.stringify(datos));
+      guardarEnLocalStorage(datos);
     }
 
-    setSnackbar({
-      open: true,
-      message: "Datos guardados correctamente",
-      severity: "success",
-    });
+    showSnackbar("Datos guardados correctamente", "success");
 
     if (onSuccess) {
       onSuccess();
     }
     setDireccion(estadoInicialDireccion);
-    setTipo("");
-    setNombre("");
-    setId("");
+    setClienteLocal(estadoInicialCliente);
     setErrors({});
     if (onClose) {
       onClose();
@@ -231,81 +280,62 @@ const DatosClienteModal = ({
 
   const handleEliminarDatos = () => {
     if (modoCliente) {
-      const clienteGuardado =
-        JSON.parse(localStorage.getItem("datosCliente")) || {};
-      const direccionActual = clienteGuardado.direccion;
+      const direccionActual = cliente.direccion;
 
       if (!direccionActual || Object.keys(direccionActual).length === 0) {
         dispatch(setCliente(clienteInicial));
-        localStorage.setItem("datosCliente", JSON.stringify(clienteInicial));
+        guardarEnLocalStorage(clienteInicial);
       } else {
         const nuevoCliente = {
           ...clienteInicial,
           direccion: direccionActual,
         };
         dispatch(setCliente(nuevoCliente));
-        localStorage.setItem("datosCliente", JSON.stringify(nuevoCliente));
+        guardarEnLocalStorage(nuevoCliente);
       }
 
-      setNombre("");
-      setId("");
-      setTipo("");
+      setClienteLocal(estadoInicialCliente);
       setErrors({});
     } else if (modoDireccion) {
-      const clienteGuardado =
-        JSON.parse(localStorage.getItem("datosCliente")) || {};
-
       const nuevoCliente = {
-        nombre: clienteGuardado.nombre || "",
-        identificacion: clienteGuardado.identificacion || "",
-        tipo: clienteGuardado.tipo || "",
+        nombre: cliente.nombre || "",
+        identificacion: cliente.identificacion || "",
+        tipo: cliente.tipo || "",
         direccion: { ...estadoInicialDireccion },
       };
 
       dispatch(setCliente(nuevoCliente));
-      localStorage.setItem("datosCliente", JSON.stringify(nuevoCliente));
+      guardarEnLocalStorage(nuevoCliente);
 
       setDireccion({ ...estadoInicialDireccion });
       setErrors({});
     }
 
-    setSnackbar({
-      open: true,
-      message: "Datos eliminados correctamente",
-      severity: "info",
-    });
+    showSnackbar("Datos eliminados correctamente", "info");
 
     onClose();
   };
 
-  const handleCloseSnackbar = () => {
-    setSnackbar((prev) => ({ ...prev, open: false }));
+  const getLabelNombre = () => {
+    const tipoActivo = clienteLocal.tipo || cliente.tipo;
+    return tipoActivo === "persona" ? "Nombre" : "Razón social";
+  };
+  const getLabelID = () => {
+    const tipoActivo = clienteLocal.tipo || cliente.tipo;
+
+    return tipoActivo === "persona" ? "Cédula" : "NIT";
   };
 
-  const getLabelNombre = () =>
-    cliente.tipo === "persona" ? "Nombre" : "Razón social";
-  const getLabelID = () => (cliente.tipo === "persona" ? "Cédula" : "NIT");
+  const formatTelefono = (telefono) => telefono.replace(/\D/g, "").substring(0, 15);
 
   return (
     <>
-      <Modal open={open} onClose={onClose}>
-        <Box
+      <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
+        <DialogContent
           sx={{
             display: "flex",
             flexDirection: "column",
-            overflowY: "auto",
-            bgcolor: "background.default",
-            position: "absolute",
-            top: "50%",
-            left: "50%",
-            transform: "translate(-50%, -50%)",
-            width: "90%",
-            maxWidth: 400,
-            maxHeight: "90vh",
-            boxShadow: 24,
-            p: 4,
             gap: 2,
-            // border: "2px solid blue",
           }}
         >
           {modoAdmin && (
@@ -323,7 +353,7 @@ const DatosClienteModal = ({
           {modoCliente && !clienteVacio && (
             <Box>
               <Typography variant="subtitle1">
-                {cliente.tipo === "persona"
+                {(clienteLocal.tipo || cliente.tipo) === "persona"
                   ? "Cliente actual:"
                   : "Datos empresa:"}
               </Typography>
@@ -334,6 +364,10 @@ const DatosClienteModal = ({
 
               <Typography variant="body2">
                 {getLabelID()}: {cliente.identificacion}
+              </Typography>
+
+              <Typography variant="body2">
+                Teléfono: {cliente.telefono}
               </Typography>
 
               <Divider sx={{ my: 2 }} />
@@ -350,8 +384,10 @@ const DatosClienteModal = ({
                 <Typography variant="subtitle2">Tipo de cliente</Typography>
                 <RadioGroup
                   row
-                  value={tipo}
-                  onChange={(e) => setTipo(e.target.value)}
+                  value={clienteLocal.tipo}
+                  onChange={(e) =>
+                    setClienteLocal({ ...clienteLocal, tipo: e.target.value })
+                  }
                 >
                   <FormControlLabel
                     value="persona"
@@ -383,7 +419,7 @@ const DatosClienteModal = ({
                     label="Empresa"
                   />
                 </RadioGroup>
-                
+
                 {errors.tipo && (
                   <Typography variant="caption" color="error">
                     {errors.tipo}
@@ -395,8 +431,10 @@ const DatosClienteModal = ({
                 fullWidth
                 margin="normal"
                 label={getLabelNombre()}
-                value={nombre}
-                onChange={(e) => setNombre(e.target.value)}
+                value={clienteLocal.nombre}
+                onChange={(e) =>
+                  setClienteLocal({ ...clienteLocal, nombre: e.target.value })
+                }
                 error={!!errors.nombre}
                 helperText={errors.nombre}
               />
@@ -405,10 +443,30 @@ const DatosClienteModal = ({
                 fullWidth
                 margin="normal"
                 label={getLabelID()}
-                value={id}
-                onChange={(e) => setId(e.target.value)}
-                error={!!errors.id}
-                helperText={errors.id}
+                value={clienteLocal.identificacion}
+                onChange={(e) =>
+                  setClienteLocal({
+                    ...clienteLocal,
+                    identificacion: e.target.value,
+                  })
+                }
+                error={!!errors.identificacion}
+                helperText={errors.identificacion}
+              />
+
+              <TextField
+                fullWidth
+                margin="normal"
+                label="Teléfono"
+                value={clienteLocal.telefono}
+                onChange={(e) =>
+                  setClienteLocal({
+                    ...clienteLocal,
+                    telefono: formatTelefono(e.target.value),
+                  })
+                }
+                error={!!errors.telefono}
+                helperText={errors.telefono}
               />
             </Box>
           )}
@@ -504,6 +562,8 @@ const DatosClienteModal = ({
                 fullWidth
                 error={!!errors.departamento}
                 helperText={errors.departamento}
+                inputProps={{ id: "cliente-departamento-input" }}
+                InputLabelProps={{ htmlFor: "cliente-departamento-input" }}
               >
                 {Object.keys(departamentosYMunicipios).map((dep) => (
                   <MenuItem key={dep} value={dep}>
@@ -523,6 +583,8 @@ const DatosClienteModal = ({
                 disabled={!direccion.departamento}
                 error={!!errors.municipio}
                 helperText={errors.municipio}
+                inputProps={{ id: "cliente-municipio-input" }}
+                InputLabelProps={{ htmlFor: "cliente-municipio-input" }}
               >
                 {direccion.departamento &&
                 departamentosYMunicipios[direccion.departamento]?.length > 0 ? (
@@ -531,7 +593,7 @@ const DatosClienteModal = ({
                       <MenuItem key={mun} value={mun}>
                         {mun}
                       </MenuItem>
-                    )
+                    ),
                   )
                 ) : (
                   <MenuItem disabled>Seleccione un departamento</MenuItem>
@@ -539,54 +601,46 @@ const DatosClienteModal = ({
               </TextField>
             </Box>
           )}
+        </DialogContent>
 
-          <Box
-            sx={{ display: "flex", justifyContent: "center", gap: 2, pt: 2 }}
+        <DialogActions sx={{ justifyContent: "center", gap: 2, px: 3, pb: 3 }}>
+          <Button
+            variant="danger"
+            onClick={() => {
+              setDireccion(estadoInicialDireccion);
+              setClienteLocal(estadoInicialCliente);
+              setErrors({});
+              onClose();
+              onSuccess();
+            }}
           >
-            <Button
-              variant="danger"
-              onClick={() => {
-                setDireccion(estadoInicialDireccion);
-                setTipo("");
-                setNombre("");
-                setId("");
-                setErrors({});
-                onClose();
-                onSuccess();
-              }}
-            >
-              Cancelar
+            Cancelar
+          </Button>
+
+          <Button variant="success" onClick={handleGuardar}>
+            Guardar
+          </Button>
+
+          {!modoAdmin && (
+            <Button variant="danger" onClick={handleEliminarDatos}>
+              Eliminar
             </Button>
+          )}
+        </DialogActions>
+      </Dialog>
 
-            <Button variant="success" onClick={handleGuardar}>
-              Guardar
-            </Button>
-
-            {!modoAdmin && (
-              <Button variant="danger" onClick={handleEliminarDatos}>
-                Eliminar
-              </Button>
-            )}
-          </Box>
-        </Box>
-      </Modal>
-
-      <Snackbar
-        open={snackbar.open}
-        autoHideDuration={3000}
-        onClose={handleCloseSnackbar}
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-      >
-        <Alert
-          onClose={handleCloseSnackbar}
-          severity={snackbar.severity}
-          sx={{ width: "100%" }}
-        >
-          {snackbar.message}
-        </Alert>
-      </Snackbar>
+      <AppSnackbar snackbar={snackbar} onClose={closeSnackbar} />
     </>
   );
+};
+
+DatosClienteModal.propTypes = {
+  open: PropTypes.bool.isRequired,
+  onClose: PropTypes.func.isRequired,
+  onSuccess: PropTypes.func,
+  modoAdmin: PropTypes.bool,
+  modoCliente: PropTypes.bool,
+  modoDireccion: PropTypes.bool,
 };
 
 export default DatosClienteModal;

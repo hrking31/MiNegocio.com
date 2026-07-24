@@ -12,6 +12,13 @@ import VistaCrearUsuarios from "../Views/VistaCrearUsuarios/VistaCrearUsuarios";
 import VistaEliminarUsuario from "../Views/VistaEliminarUsuario/VistaEliminarUsuario";
 import VistaNoAutorizada from "../Views/VistaNoAutorizada/VistaNoAutorizada";
 import VistaCart from "../Views/VistaCart/VistaCart";
+import KioskHome from "./KioskHome/KioskHome";
+import KioskDetail from "./KioskDetail/KioskDetail";
+import KioskCart from "./KioskCart/KioskCart";
+import VistaCotizacionesAdmin from "./VistaCotizacionesAdmin/VistaCotizacionesAdmin";
+import VistaClientes from "./VistaClientes/VistaClientes";
+import VistaClienteDetalle from "./VistaClienteDetalle/VistaClienteDetalle";
+import VistaSeguimientoClientes from "./VistaSeguimientoClientes/VistaSeguimientoClientes";
 
 export {
   Landing,
@@ -28,4 +35,11 @@ export {
   VistaEliminarUsuario,
   VistaNoAutorizada,
   VistaCart,
+  KioskHome,
+  KioskDetail,
+  KioskCart,
+  VistaCotizacionesAdmin,
+  VistaClientes,
+  VistaClienteDetalle,
+  VistaSeguimientoClientes,
 };

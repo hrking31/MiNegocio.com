@@ -1,24 +1,26 @@
-import { Link } from "react-router-dom";
-import { useAuth } from "../../Context/AuthContext";
-import { useSelector } from "react-redux";
 import {
   Box,
-  Grid,
+  Stack,
   Button,
-  Typography,
-  useTheme,
+  IconButton,
+  Tooltip,
   useMediaQuery,
 } from "@mui/material";
+import ListAltIcon from "@mui/icons-material/ListAlt";
+import LogoutIcon from "@mui/icons-material/Logout";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "../../Context/useAuth";
+import { useSelector } from "react-redux";
 import EliminarEquipos from "../../Components/EliminarEquipos/EliminarEquipos";
+import HeaderUsuarioConModal from "../../Components/HeaderUsuario/HeaderUsuario";
 
 const VistaEliminaEquipo = () => {
-  const { name, genero } = useSelector((state) => state.user);
-  const { user, logout } = useAuth();
-  const theme = useTheme();
-   const isFullScreen = useMediaQuery("(max-width:915px)");
-
-  const saludo = genero === "femenino" ? "Bienvenida" : "Bienvenido";
-
+  const navigate = useNavigate();
+  const { name, photoURL, role, genero } = useSelector(
+    (state) => state.user,
+  );
+  const { logout } = useAuth();
+  const isFullScreen = useMediaQuery("(max-width:915px)");
   const handlerLogout = async () => {
     await logout();
   };
@@ -28,45 +30,74 @@ const VistaEliminaEquipo = () => {
       sx={{
         display: "flex",
         flexDirection: "column",
-        justifyContent: "space-between",
-        pt: isFullScreen ? { xs: 1, sm: 1.5 } : 10,
-        pb: isFullScreen ? { xs: 8, sm: 9 } : 1.5,
-        pl: { xs: 1, sm: 1.5 },
-        pr: { xs: 1, sm: 1.5 },
-        overflow: "auto",
+        height: "100dvh",
+        width: "100%",
+        pt: isFullScreen ? 0 : { md: 8, lg: 9 },
+        pb: isFullScreen ? { xs: 7, sm: 8 } : 2,
+        px: { xs: 2, sm: 3 },
+        overflow: "hidden",
         boxSizing: "border-box",
-        // border: "2px solid red",
       }}
     >
-      <Box sx={{ flexGrow: 1, mb: 2 }}>
+      <Box sx={{ p: 2, flexShrink: 0, display: "flex", alignItems: "center", gap: 1 }}>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <HeaderUsuarioConModal
+            name={name}
+            photoURL={photoURL}
+            role={role}
+            genero={genero}
+            vista={"Elimina el Equipo"}
+          />
+        </Box>
 
-        <Typography variant="h5">
-          {saludo} {name}.
-        </Typography>
+        {!isFullScreen && (
+          <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
+            <Tooltip title="Seleccionar otro equipo">
+              <IconButton onClick={() => navigate("/vistaseleccionarequipo")}>
+                <ListAltIcon />
+              </IconButton>
+            </Tooltip>
+            <Tooltip title="Cerrar sesión">
+              <IconButton onClick={handlerLogout} color="error">
+                <LogoutIcon />
+              </IconButton>
+            </Tooltip>
+          </Stack>
+        )}
+      </Box>
 
+      <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto", mx: isFullScreen ? 0 : 2 }}>
         <EliminarEquipos />
       </Box>
 
-      <Box sx={{ mb: 2 }}>
-        <Grid container spacing={2} justifyContent="center">
-          <Grid item xs={12} sm={6} md={4}>
+      {isFullScreen && (
+        <Box sx={{ p: 1.5, flexShrink: 0 }}>
+          <Stack
+            direction="row"
+            spacing={2}
+            justifyContent="center"
+            alignItems="stretch"
+          >
             <Button
-              component={Link}
-              to="/vistaseleccionarequipo"
               variant="contained"
               fullWidth
+              sx={{ py: 0.75, px: 1, fontSize: "0.7rem" }}
+              onClick={() => navigate("/vistaseleccionarequipo")}
             >
               SELECCIONA OTRO EQUIPO
             </Button>
-          </Grid>
-          
-          <Grid item xs={12} sm={6} md={4}>
-            <Button onClick={handlerLogout} variant="danger" fullWidth>
-              CERRAR SESIÓN
+
+            <Button
+              onClick={handlerLogout}
+              variant="danger"
+              fullWidth
+              sx={{ py: 0.75, px: 1, fontSize: "0.75rem" }}
+            >
+              CERRAR SESION
             </Button>
-          </Grid>
-        </Grid>
-      </Box>
+          </Stack>
+        </Box>
+      )}
     </Box>
   );
 };

@@ -1,5 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { useLocation } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
+import { ref, onValue } from "firebase/database";
+import { database } from "./Components/Firebase/Firebase.js";
 import {
   Landing,
   Home,
@@ -15,20 +18,35 @@ import {
   VistaEliminarUsuario,
   VistaNoAutorizada,
   VistaCart,
+  KioskHome,
+  KioskDetail,
+  KioskCart,
+  VistaCotizacionesAdmin,
+  VistaClientes,
+  VistaClienteDetalle,
+  VistaSeguimientoClientes,
 } from "./Views/index.js";
-import { Routes, Route, useLocation } from "react-router-dom";
+import { Routes, Route } from "react-router-dom";
 import { ProtectedRoutes } from "./Components/ProtectedRoutes/ProtectedRoutes.jsx";
 import NavBar from "./Components/NavBar/NavBar.jsx";
+import KioskScreensaver from "./Components/KioskScreensaver/KioskScreensaver.jsx";
 import { addToCart } from "./Store/Slices/cartSlice.js";
 import { setCliente } from "./Store/Slices/clienteSlice.js";
+import { setListaCotizaciones } from "./Store/Slices/cotizacionSlice.js";
 
 function App() {
   const location = useLocation();
   const dispatch = useDispatch();
   const items = useSelector((state) => state.cart.items);
   const cliente = useSelector((state) => state.cliente);
+  const initialized = useRef(false);
+  const lastQuotationIdRef = useRef(null);
+  const isKioskRoute = location.pathname.toLowerCase().includes("kiosk");
 
   useEffect(() => {
+    // en modo kiosk el estado vive solo en Redux: no se hidrata desde localStorage
+    if (isKioskRoute) return;
+
     if (items.length === 0) {
       const storedCart = localStorage.getItem("cart");
       if (storedCart) {
@@ -53,19 +71,69 @@ function App() {
         dispatch(setCliente(parsedCliente));
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo debe hidratar una vez al montar la app
   }, [dispatch]);
 
   useEffect(() => {
+    // en modo kiosk el carrito no se persiste: es de un solo cliente a la vez
+    if (isKioskRoute) return;
+
     if (items.length > 0) {
       localStorage.setItem("cart", JSON.stringify({ items }));
     } else {
       localStorage.removeItem("cart");
     }
-  }, [items]);
+  }, [items, isKioskRoute]);
+
+  useEffect(() => {
+    const quotationsRef = ref(database, "cotizaciones");
+
+    const unsubscribe = onValue(quotationsRef, (snapshot) => {
+      if (snapshot.exists()) {
+        const data = snapshot.val();
+
+        const quotationsArray = Object.entries(data)
+          .map(([id, value]) => ({
+            id,
+            items: value.items || [],
+            ...value,
+          }))
+          .reverse();
+
+        const newest = quotationsArray[0];
+
+        if (initialized.current) {
+          if (newest && newest.id !== lastQuotationIdRef.current) {
+            lastQuotationIdRef.current = newest.id;
+
+            const suppressNotificationSound =
+              isKioskRoute ||
+              location.pathname.toLowerCase().includes("vistacart");
+
+            if (!suppressNotificationSound) {
+              const audio = new Audio("/notification.mp3");
+              audio.play().catch(() => {});
+            }
+          }
+        } else {
+          if (newest) lastQuotationIdRef.current = newest.id;
+          initialized.current = true;
+        }
+
+        dispatch(setListaCotizaciones(quotationsArray));
+      } else {
+        dispatch(setListaCotizaciones([]));
+      }
+    });
+
+    return () => unsubscribe();
+  }, [dispatch, location.pathname, isKioskRoute]);
 
   return (
     <div>
       {location.pathname !== "/" && <NavBar />}
+
+      {isKioskRoute && <KioskScreensaver timeout={45000} />}
 
       <Routes>
         <Route
@@ -77,15 +145,17 @@ function App() {
           }
         />
         <Route
+          path="/vistacotizacionesadmin"
+          element={
+            <ProtectedRoutes allowedRoles={["solicitudesCotizaciones"]}>
+              <VistaCotizacionesAdmin />
+            </ProtectedRoutes>
+          }
+        />
+        <Route
           path="/vistacotizacion"
           element={
-            <ProtectedRoutes
-              allowedRoles={[
-                "administrador",
-                "gestorIntegral",
-                "gestorFacturacion",
-              ]}
-            >
+            <ProtectedRoutes allowedRoles={["cotizacion"]}>
               <VistaCotizacion />
             </ProtectedRoutes>
           }
@@ -93,13 +163,7 @@ function App() {
         <Route
           path="/vistacuentadecobro"
           element={
-            <ProtectedRoutes
-              allowedRoles={[
-                "administrador",
-                "gestorIntegral",
-                "gestorFacturacion",
-              ]}
-            >
+            <ProtectedRoutes allowedRoles={["cuentaCombro"]}>
               <VistaCuentaDeCobro />
             </ProtectedRoutes>
           }
@@ -107,9 +171,7 @@ function App() {
         <Route
           path="/vistacreaequipo"
           element={
-            <ProtectedRoutes
-              allowedRoles={["administrador", "gestorEditor", "gestorIntegral"]}
-            >
+            <ProtectedRoutes allowedRoles={["crearEquipos"]}>
               <VistaCreaEquipo />
             </ProtectedRoutes>
           }
@@ -117,9 +179,7 @@ function App() {
         <Route
           path="/vistaseleccionarequipo"
           element={
-            <ProtectedRoutes
-              allowedRoles={["administrador", "gestorEditor", "gestorIntegral"]}
-            >
+            <ProtectedRoutes allowedRoles={["eliminarEditarEquipos"]}>
               <VistaSeleccionarEquipo />
             </ProtectedRoutes>
           }
@@ -128,9 +188,7 @@ function App() {
           exact
           path="/vistaeliminarequipo"
           element={
-            <ProtectedRoutes
-              allowedRoles={["administrador", "gestorEditor", "gestorIntegral"]}
-            >
+            <ProtectedRoutes allowedRoles={["eliminarEditarEquipos"]}>
               <VistaEliminarEquipo />
             </ProtectedRoutes>
           }
@@ -138,9 +196,7 @@ function App() {
         <Route
           path="/vistaeditarequipo"
           element={
-            <ProtectedRoutes
-              allowedRoles={["administrador", "gestorEditor", "gestorIntegral"]}
-            >
+            <ProtectedRoutes allowedRoles={["eliminarEditarEquipos"]}>
               <VistaEditarEquipo />
             </ProtectedRoutes>
           }
@@ -148,7 +204,7 @@ function App() {
         <Route
           path="/vistacrearusuarios"
           element={
-            <ProtectedRoutes allowedRoles={["administrador"]}>
+            <ProtectedRoutes allowedRoles={["crearUsuarios"]}>
               <VistaCrearUsuarios />
             </ProtectedRoutes>
           }
@@ -156,8 +212,32 @@ function App() {
         <Route
           path="/vistaeliminarusuario"
           element={
-            <ProtectedRoutes allowedRoles={["administrador"]}>
+            <ProtectedRoutes allowedRoles={["eliminarUsuarios"]}>
               <VistaEliminarUsuario />
+            </ProtectedRoutes>
+          }
+        />
+        <Route
+          path="/vistaclientes"
+          element={
+            <ProtectedRoutes allowedRoles={["clientes"]}>
+              <VistaClientes />
+            </ProtectedRoutes>
+          }
+        />
+        <Route
+          path="/vistaclientes/:id"
+          element={
+            <ProtectedRoutes allowedRoles={["clientes"]}>
+              <VistaClienteDetalle />
+            </ProtectedRoutes>
+          }
+        />
+        <Route
+          path="/vistaseguimientoclientes"
+          element={
+            <ProtectedRoutes allowedRoles={["gestionCartera"]}>
+              <VistaSeguimientoClientes />
             </ProtectedRoutes>
           }
         />
@@ -166,6 +246,9 @@ function App() {
         <Route exact path="/detail/:id" element={<Detail />} />
         <Route path="/vistanoautorizada" element={<VistaNoAutorizada />} />
         <Route path="/vistacart" element={<VistaCart />} />
+        <Route path="/kioskhome" element={<KioskHome />} />
+        <Route path="/kioskdetail/:id" element={<KioskDetail />} />
+        <Route path="/kioskcart" element={<KioskCart />} />
       </Routes>
     </div>
   );

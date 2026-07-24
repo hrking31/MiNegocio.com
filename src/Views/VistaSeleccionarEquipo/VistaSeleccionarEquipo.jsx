@@ -1,45 +1,48 @@
-import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { useAuth } from "../../Context/AuthContext";
 import {
   Box,
   Grid,
+  Stack,
   Button,
-  Snackbar,
-  Alert,
-  Typography,
+  IconButton,
+  Tooltip,
   useTheme,
   useMediaQuery,
   Skeleton,
 } from "@mui/material";
+import DashboardIcon from "@mui/icons-material/Dashboard";
+import LogoutIcon from "@mui/icons-material/Logout";
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "../../Context/useAuth";
 import { useDispatch, useSelector } from "react-redux";
-import Search from "../../Components/Search/Search";
-import CardsSearchEquipos from "../../Components/CardsSearchEquipos/CardsSearchEquipos";
 import {
   fetchEquipos,
   clearSearchEquipo,
 } from "../../Store/Slices/searchSlice";
+import Search from "../../Components/Search/Search";
+import CardsSearchEquipos from "../../Components/CardsSearchEquipos/CardsSearchEquipos";
 import LoadingLogo from "../../Components/LoadingLogo/LoadingLogo.jsx";
+import HeaderUsuarioConModal from "../../Components/HeaderUsuario/HeaderUsuario";
+import useSnackbar from "../../Hooks/useSnackbar";
+import AppSnackbar from "../../Components/AppSnackbar/AppSnackbar";
 
 const VistaSeleccionarEquipo = () => {
-  const { logout } = useAuth();
+  const theme = useTheme();
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const { logout } = useAuth();
   const [equipoSeleccionado, setEquipoSeleccionado] = useState(null);
-  const { name, genero } = useSelector((state) => state.user);
+  const { name, photoURL, role, genero } = useSelector(
+    (state) => state.user,
+  );
   const equipos = useSelector((state) => state.search.results);
   const loading = useSelector((state) => state.search.loading);
   const error = useSelector((state) => state.search.error);
   const hasSearched = useSelector((state) => state.search.hasSearched);
-
-  const [openSnackbar, setOpenSnackbar] = useState(false);
-  const [snackbarMessage, setSnackbarMessage] = useState("");
-  const [snackbarSeverity, setSnackbarSeverity] = useState("info");
-
-  const theme = useTheme();
+  const { snackbar, showSnackbar, closeSnackbar } = useSnackbar();
   const isFullScreen = useMediaQuery("(max-width:915px)");
-
-  const saludo = genero === "femenino" ? "Bienvenida" : "Bienvenido";
+  const isMobile = useMediaQuery(theme.breakpoints.down("md"));
+  const isMedium = useMediaQuery(theme.breakpoints.down("lg"));
 
   const handleSearch = (searchTerm) => {
     dispatch(fetchEquipos(searchTerm));
@@ -49,9 +52,7 @@ const VistaSeleccionarEquipo = () => {
     if (equipoSeleccionado) {
       navigate("/vistaeditarequipo", { state: { equipo: equipoSeleccionado } });
     } else {
-      setSnackbarMessage("Debes seleccionar un Equipo para Editar.");
-      setSnackbarSeverity("warning");
-      setOpenSnackbar(true);
+      showSnackbar("Debes seleccionar un Equipo para Editar.", "warning");
     }
   };
 
@@ -61,14 +62,8 @@ const VistaSeleccionarEquipo = () => {
         state: { equipo: equipoSeleccionado },
       });
     } else {
-      setSnackbarMessage("Debes seleccionar un Equipo para Eliminar.");
-      setSnackbarSeverity("warning");
-      setOpenSnackbar(true);
+      showSnackbar("Debes seleccionar un Equipo para Eliminar.", "warning");
     }
-  };
-
-  const handleCloseSnackbar = () => {
-    setOpenSnackbar(false);
   };
 
   const handleCancelarSeleccion = () => {
@@ -87,45 +82,77 @@ const VistaSeleccionarEquipo = () => {
 
   useEffect(() => {
     if (error) {
-      setSnackbarMessage(
-        "Hubo un problema al realizar la búsqueda. Inténtalo de nuevo."
+      showSnackbar(
+        "Hubo un problema al realizar la búsqueda. Inténtalo de nuevo.",
+        "error",
       );
-      setSnackbarSeverity("error");
-      setOpenSnackbar(true);
     } else if (hasSearched && !loading && equipos.length === 0) {
-      setSnackbarMessage("No se encontraron equipos.");
-      setSnackbarSeverity("warning");
-      setOpenSnackbar(true);
+      showSnackbar("No se encontraron equipos.", "warning");
     }
-  }, [error, equipos, loading, hasSearched]);
+  }, [error, equipos, loading, hasSearched, showSnackbar]);
 
   return (
     <Box
       sx={{
         display: "flex",
         flexDirection: "column",
-        justifyContent: "space-between",
-        pt: isFullScreen ? { xs: 1, sm: 1.5 } : 10,
-        pb: isFullScreen ? { xs: 8, sm: 9 } : 1.5,
-        pl: { xs: 1, sm: 1.5 },
-        pr: { xs: 1, sm: 1.5 },
-        overflow: "auto",
+        height: "100dvh",
+        width: "100%",
+        pt: isFullScreen ? 0 : { md: 8, lg: 9 },
+        pb: isFullScreen ? { xs: 7, sm: 8 } : 2,
+        px: { xs: 2, sm: 3 },
+        overflow: "hidden",
         boxSizing: "border-box",
-        // border: "2px solid red",
       }}
     >
-      <Typography variant="h5" color="text.primary">
-        {saludo} {name}, Busca el equipo por su nombre.
-      </Typography>
+      <Box
+        sx={{
+          p: 2,
+          flexShrink: 0,
+          width: "100%",
+          display: "flex",
+          alignItems: "center",
+          gap: 1,
+        }}
+      >
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <HeaderUsuarioConModal
+            name={name}
+            photoURL={photoURL}
+            role={role}
+            genero={genero}
+            vista={"Edita o Elimina un Equipo"}
+          />
+        </Box>
+
+        {!isFullScreen && (
+          <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
+            <Tooltip title="Menú">
+              <IconButton onClick={() => navigate("/adminforms")}>
+                <DashboardIcon />
+              </IconButton>
+            </Tooltip>
+            <Tooltip title="Cerrar sesión">
+              <IconButton onClick={handlerLogout} color="error">
+                <LogoutIcon />
+              </IconButton>
+            </Tooltip>
+          </Stack>
+        )}
+      </Box>
 
       <Box
-        mx="auto"
-        p={2}
-        display="flex"
-        flexDirection="column"
         sx={{
+          flex: 1,
+          minHeight: 0,
+          overflowY: "auto",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: { xs: "flex-start", md: "center" },
+          flexDirection: "column",
+          mx: "auto",
+          width: "100%",
           [theme.breakpoints.up("md")]: { width: "60%" },
-          // border: "2px solid red",
         }}
       >
         <Grid container spacing={2}>
@@ -140,16 +167,18 @@ const VistaSeleccionarEquipo = () => {
                 equipoSeleccionado={equipoSeleccionado}
               />
             ) : loading ? (
-              <LoadingLogo height="40vh" />
+              <LoadingLogo height="40vh" text="Buscando equipos..." />
             ) : (
               <Grid container spacing={2}>
-                {[...Array(2)].map((_, index) => (
-                  <Grid item xs={12} sm={6} md={6} key={index}>
+                {[...Array(isMobile ? 1 : isMedium ? 2 : 3)].map((_, index) => (
+                  <Grid item xs={12} sm={12} md={6} lg={4} key={index}>
                     <Skeleton
                       variant="rectangular"
-                      height={250}
                       animation="wave"
-                      sx={{ borderRadius: 2 }}
+                      sx={{
+                        borderRadius: 2,
+                        height: { xs: 280, md: 350, lg: 400 },
+                      }}
                     />
                   </Grid>
                 ))}
@@ -158,81 +187,67 @@ const VistaSeleccionarEquipo = () => {
           </Grid>
         </Grid>
 
-        <Grid container spacing={2} justifyContent="center" sx={{ mt: 2 }}>
-          <Grid item xs={12} sm={4} md={4}>
-            <Button variant="contained" onClick={handleEditar} fullWidth>
-              EDITAR
-            </Button>
+        <Box
+          sx={{
+            flexShrink: 0,
+            width: "100%",
+            //  border: "2px solid red"
+          }}
+        >
+          <Grid container spacing={2} justifyContent="center" sx={{ mt: 2 }}>
+            <Grid item xs={8} sm={4} md={4}>
+              <Button variant="contained" onClick={handleEditar} fullWidth>
+                EDITAR
+              </Button>
+            </Grid>
+            <Grid item xs={8} sm={4} md={4}>
+              <Button variant="danger" onClick={handleEliminar} fullWidth>
+                ELIMINAR
+              </Button>
+            </Grid>
+            <Grid item xs={8} sm={4} md={4}>
+              <Button
+                variant="danger"
+                onClick={handleCancelarSeleccion}
+                fullWidth
+              >
+                CANCELAR
+              </Button>
+            </Grid>
           </Grid>
-          <Grid item xs={12} sm={4} md={4}>
-            <Button variant="danger" onClick={handleEliminar} fullWidth>
-              ELIMINAR
-            </Button>
-          </Grid>
-          <Grid item xs={12} sm={4} md={4}>
-            <Button
-              variant="danger"
-              onClick={handleCancelarSeleccion}
-              fullWidth
-            >
-              CANCELAR
-            </Button>
-          </Grid>
-        </Grid>
+        </Box>
       </Box>
 
-      <Box sx={{ mb: 2 }}>
-        <Grid container spacing={2} justifyContent="center">
-          <Grid item xs={12} sm={6} md={4}>
+      {isFullScreen && (
+        <Box sx={{ p: 1.5, flexShrink: 0 }}>
+          <Stack
+            direction="row"
+            spacing={2}
+            justifyContent="center"
+            alignItems="stretch"
+          >
             <Button
-              component={Link}
-              to="/adminforms"
               variant="contained"
               fullWidth
+              sx={{ py: 0.75, px: 1, fontSize: "0.75rem" }}
+              onClick={() => navigate("/adminforms")}
             >
               MENU
             </Button>
-          </Grid>
-          <Grid item xs={12} sm={6} md={4}>
-            <Button onClick={handlerLogout} variant="contained" fullWidth>
+
+            <Button
+              onClick={handlerLogout}
+              variant="danger"
+              fullWidth
+              sx={{ py: 0.75, px: 1, fontSize: "0.75rem" }}
+            >
               CERRAR SESIÓN
             </Button>
-          </Grid>
-        </Grid>
-      </Box>
+          </Stack>
+        </Box>
+      )}
 
-      <Snackbar
-        open={openSnackbar}
-        autoHideDuration={4000}
-        onClose={handleCloseSnackbar}
-        anchorOrigin={{ vertical: "top", horizontal: "center" }}
-        sx={{
-          "&.MuiSnackbar-root": {
-            position: "fixed",
-            top: "50% !important",
-            left: "50% !important",
-            transform: "translate(-50%, -50%)",
-            zIndex: 1300,
-          },
-        }}
-      >
-        <Alert
-          onClose={handleCloseSnackbar}
-          severity={snackbarSeverity}
-          variant="filled"
-          sx={{
-            width: "100%",
-            bgcolor: (theme) =>
-              theme.palette[snackbarSeverity]?.main ||
-              theme.palette.primary.main,
-            color: (theme) =>
-              theme.palette[snackbarSeverity]?.contrastText ||
-              theme.palette.primary.contrastText,
-          }}
-        >
-          {snackbarMessage}
-        </Alert>
-      </Snackbar>
+      <AppSnackbar snackbar={snackbar} onClose={closeSnackbar} />
     </Box>
   );
 };

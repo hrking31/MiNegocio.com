@@ -1,14 +1,15 @@
-import { Link } from "react-router-dom";
-import { useAuth } from "../../Context/AuthContext";
-import { useSelector } from "react-redux";
 import {
-  Typography,
   Box,
   Grid,
   Button,
-  useTheme,
+  IconButton,
+  Tooltip,
+  Stack,
   useMediaQuery,
 } from "@mui/material";
+import { Link } from "react-router-dom";
+import { useAuth } from "../../Context/useAuth";
+import { useSelector } from "react-redux";
 import BuildIcon from "@mui/icons-material/Build";
 import ReceiptIcon from "@mui/icons-material/Receipt";
 import AddCircleOutlineIcon from "@mui/icons-material/AddCircleOutline";
@@ -17,38 +18,100 @@ import PersonAddAlt1Icon from "@mui/icons-material/PersonAddAlt1";
 import PersonRemoveIcon from "@mui/icons-material/PersonRemove";
 import LogoutIcon from "@mui/icons-material/Logout";
 import SupportAgentIcon from "@mui/icons-material/SupportAgent";
+import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
 import FolderSharedIcon from "@mui/icons-material/FolderShared";
+import HeaderUsuarioConModal from "../../Components/HeaderUsuario/HeaderUsuario";
 
 export default function AdminForms() {
   const { logout } = useAuth();
-  const theme = useTheme();
   const isMobile = useMediaQuery("(max-width:1024px)");
   const isFullScreen = useMediaQuery("(max-width:915px)");
-  const { name, genero, permisos } = useSelector((state) => state.user);
-  const saludo = genero === "femenino" ? "Bienvenida" : "Bienvenido";
+  const isShortViewport = useMediaQuery("(max-height:700px)");
+  const isCompact = isFullScreen || isShortViewport;
+  const { name, photoURL, role, genero, permisos } = useSelector((state) => state.user);
 
   const handlerLogout = async () => {
     await logout();
   };
 
+  const botonesConfig = [
+    {
+      permiso: "cotizacion",
+      to: "/vistacotizacion",
+      icon: <BuildIcon sx={{ fontSize: isCompact ? 28 : 40 }} />,
+      label: "COTIZACIÓN",
+    },
+    {
+      permiso: "cuentaCombro",
+      to: "/vistacuentadecobro",
+      icon: <ReceiptIcon sx={{ fontSize: isCompact ? 28 : 40 }} />,
+      label: "CUENTA DE COBRO",
+    },
+    {
+      permiso: "crearEquipos",
+      to: "/vistacreaequipo",
+      icon: <AddCircleOutlineIcon sx={{ fontSize: isCompact ? 28 : 40 }} />,
+      label: "CREAR EQUIPO",
+    },
+    {
+      permiso: "eliminarEditarEquipos",
+      to: "/vistaseleccionarequipo",
+      icon: <EditIcon sx={{ fontSize: isCompact ? 28 : 40 }} />,
+      label: "EDITAR o ELIMINAR EQUIPO",
+    },
+    {
+      permiso: "crearUsuarios",
+      to: "/VistaCrearUsuarios",
+      icon: <PersonAddAlt1Icon sx={{ fontSize: isCompact ? 28 : 40 }} />,
+      label: "CREAR USUARIOS",
+    },
+    {
+      permiso: "eliminarUsuarios",
+      to: "/VistaEliminarUsuario",
+      icon: <PersonRemoveIcon sx={{ fontSize: isCompact ? 28 : 40 }} />,
+      label: "EDITAR o ELIMINAR USUARIOS",
+    },
+    {
+      permiso: "clientes",
+      to: "/vistaclientes",
+      icon: <FolderSharedIcon sx={{ fontSize: isCompact ? 28 : 40 }} />,
+      label: "CLIENTES",
+    },
+    {
+      permiso: "gestionCartera",
+      to: "/vistaseguimientoclientes",
+      icon: <SupportAgentIcon sx={{ fontSize: isCompact ? 28 : 40 }} />,
+      label: "SEGUIMIENTO de CLIENTES",
+    },
+    {
+      permiso: "solicitudesCotizaciones",
+      to: "/vistacotizacionesAdmin",
+      icon: <ReceiptLongIcon sx={{ fontSize: isCompact ? 28 : 40 }} />,
+      label: "SOLICITUDES COTIZACIONES",
+    },
+  ];
+
+  const botonesVisibles = botonesConfig.filter((boton) =>
+    permisos.includes(boton.permiso)
+  );
+
+  const columnas = isMobile ? 2 : 3;
+  const filas = Math.ceil(botonesVisibles.length / columnas) || 1;
+  const gapPx = isCompact ? 12 : 32;
+
   const buttonStyle = {
-    width: {
-      xs: "100%",
-      sm: 240,
-    },
-    height: {
-      xs: 180,
-      sm: 150,
-    },
+    width: `calc((100% - ${(columnas - 1) * gapPx}px) / ${columnas})`,
+    height: `calc((100% - ${(filas - 1) * gapPx}px) / ${filas})`,
+    maxWidth: 240,
+    maxHeight: 150,
+    minHeight: 90,
     display: "flex",
     flexDirection: "column",
     justifyContent: "center",
     alignItems: "center",
-    gap: {
-      xs: 2,
-      sm: 2,
-      md: 4,
-    },
+    gap: isCompact ? 1 : 2,
+    fontSize: isCompact ? "0.7rem" : "0.875rem",
+    overflow: "hidden",
     textAlign: "center",
     // border: "2px solid red",
   };
@@ -58,206 +121,81 @@ export default function AdminForms() {
       sx={{
         display: "flex",
         flexDirection: "column",
-        justifyContent: "flex-start",
-        pt: isFullScreen ? { xs: 2, sm: 2 } : 10,
-        pb: isFullScreen ? { xs: 9, sm: 9.8 } : 1,
-        pl: 2,
-        pr: 2,
-        overflow: "auto",
+        height: "100dvh",
+        width: "100%",
+        pt: isFullScreen ? 0 : { md: 8, lg: 9 },
+        pb: isFullScreen ? { xs: 7, sm: 8 } : 2,
+        px: { xs: 2, sm: 3 },
+        overflow: "hidden",
         boxSizing: "border-box",
-        // border: "2px solid red",
       }}
     >
-      <Box
-        sx={{
-          pb: 4,
-          //  border: "2px solid red"
-        }}
-      >
-        <Typography
-          variant="h5"
-          sx={{
-            color: theme.palette.text.secondary,
-          }}
-        >
-          {saludo} {name}, Qué vamos a hacer hoy?
-        </Typography>
+      <Box sx={{ p: 2, flexShrink: 0, display: "flex", alignItems: "center", gap: 1 }}>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <HeaderUsuarioConModal
+            name={name}
+            photoURL={photoURL}
+            role={role}
+            genero={genero}
+            vista={"Gestión de Operaciones"}
+          />
+        </Box>
+
+        {!isFullScreen && (
+          <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
+            <Tooltip title="Cerrar sesión">
+              <IconButton onClick={handlerLogout} color="error">
+                <LogoutIcon />
+              </IconButton>
+            </Tooltip>
+          </Stack>
+        )}
       </Box>
 
       <Box
         sx={{
-          width: "100%",
           flex: 1,
+          minHeight: 0,
           display: "flex",
+          flexWrap: "wrap",
           justifyContent: "center",
-          // border: "2px solid red",
+          alignContent: "safe center",
+          gap: `${gapPx}px`,
+          overflowY: "auto",
+          overflowX: "hidden",
+          mx: isFullScreen ? 0 : 2,
         }}
       >
-        <Grid
-          container
-          justifyContent="center"
-          spacing={{ xs: 2, sm: 4, md: 6 }}
-        >
-          <Grid
-            item
-            xs={6}
-            md={isMobile ? 6 : 4}
-            sx={{
-              display: "flex",
-              justifyContent: "center",
-              alignItems: "center",
-            }}
+        {botonesVisibles.map((boton) => (
+          <Button
+            key={boton.permiso}
+            component={Link}
+            to={boton.to}
+            variant="adminSquare"
+            sx={buttonStyle}
           >
-            {permisos.includes("cotizacion") && (
-              <Button
-                component={Link}
-                to="/vistacotizacion"
-                variant="adminSquare"
-                sx={buttonStyle}
-              >
-                <BuildIcon sx={{ fontSize: 40 }} />
-                COTIZACIÓN
-              </Button>
-            )}
-          </Grid>
-
-          <Grid
-            item
-            xs={6}
-            md={isMobile ? 6 : 4}
-            sx={{
-              display: "flex",
-              justifyContent: "center",
-              alignItems: "center",
-            }}
-          >
-            {permisos.includes("cuentaCombro") && (
-              <Button
-                component={Link}
-                to="/vistacuentadecobro"
-                variant="adminSquare"
-                sx={buttonStyle}
-              >
-                <ReceiptIcon sx={{ fontSize: 40 }} />
-                CUENTA DE COBRO
-              </Button>
-            )}
-          </Grid>
-
-          <Grid
-            item
-            xs={6}
-            md={isMobile ? 6 : 4}
-            sx={{
-              display: "flex",
-              justifyContent: "center",
-              alignItems: "center",
-            }}
-          >
-            {permisos.includes("crearEquipos") && (
-              <Button
-                component={Link}
-                to="/vistacreaequipo"
-                variant="adminSquare"
-                sx={buttonStyle}
-              >
-                <AddCircleOutlineIcon sx={{ fontSize: 40 }} />
-                CREAR EQUIPO
-              </Button>
-            )}
-          </Grid>
-
-          <Grid
-            item
-            xs={6}
-            md={isMobile ? 6 : 4}
-            sx={{
-              display: "flex",
-              justifyContent: "center",
-              alignItems: "center",
-            }}
-          >
-            {permisos.includes("eliminarEditarEquipos") && (
-              <Button
-                component={Link}
-                to="/vistaseleccionarequipo"
-                variant="adminSquare"
-                sx={buttonStyle}
-              >
-                <EditIcon sx={{ fontSize: 40 }} />
-                EDITAR o ELIMINAR EQUIPO
-              </Button>
-            )}
-          </Grid>
-
-          <Grid
-            item
-            xs={6}
-            md={isMobile ? 6 : 4}
-            sx={{
-              display: "flex",
-              justifyContent: "center",
-              alignItems: "center",
-            }}
-          >
-            {permisos.includes("crearUsuarios") && (
-              <Button
-                component={Link}
-                to="/VistaCrearUsuarios"
-                variant="adminSquare"
-                sx={buttonStyle}
-              >
-                <PersonAddAlt1Icon sx={{ fontSize: 40 }} />
-                CREAR USUARIOS
-              </Button>
-            )}
-          </Grid>
-
-          <Grid
-            item
-            xs={6}
-            md={isMobile ? 6 : 4}
-            sx={{
-              display: "flex",
-              justifyContent: "center",
-              alignItems: "center",
-            }}
-          >
-            {permisos.includes("eliminarUsuarios") && (
-              <Button
-                component={Link}
-                to="/VistaEliminarUsuario"
-                variant="adminSquare"
-                sx={buttonStyle}
-              >
-                <PersonRemoveIcon sx={{ fontSize: 40 }} />
-                ELIMINAR USUARIOS
-              </Button>
-            )}
-          </Grid>
-        </Grid>
+            {boton.icon}
+            {boton.label}
+          </Button>
+        ))}
       </Box>
 
-      <Box
-        sx={{
-          pt: 4,
-          pb: 2,
-          //  border: "2px solid red"
-        }}
-      >
-        <Grid container justifyContent="center">
-          <Grid item xs={12} sm={5} md={4}>
-            <Button
-              onClick={handlerLogout}
-              variant="danger"
-              fullWidth
-              startIcon={<LogoutIcon />}
-            >
-              CERRAR SESIÓN
-            </Button>
+      {isFullScreen && (
+        <Box sx={{ pt: 4, pb: 1.5 }}>
+          <Grid container justifyContent="center">
+            <Grid item xs={12} sm={5} md={4}>
+              <Button
+                onClick={handlerLogout}
+                variant="danger"
+                fullWidth
+                startIcon={<LogoutIcon />}
+              >
+                CERRAR SESIÓN
+              </Button>
+            </Grid>
           </Grid>
-        </Grid>
-      </Box>
+        </Box>
+      )}
     </Box>
   );
 }

@@ -11,10 +11,11 @@ import {
   RadioGroup,
   FormControlLabel,
   Grid,
-  Modal,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
   TextField,
-  Snackbar,
-  Alert,
 } from "@mui/material";
 import { Add, Remove } from "@mui/icons-material";
 import { useSelector, useDispatch } from "react-redux";
@@ -30,30 +31,30 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import LocationOnIcon from "@mui/icons-material/LocationOn";
 import RadioButtonUncheckedIcon from "@mui/icons-material/RadioButtonUnchecked";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
-import ShoppingCartIcon from "@mui/icons-material/ShoppingCart";
 import PersonIcon from "@mui/icons-material/Person";
+import { Camion } from "../../Components/Camion/Camion.jsx";
+import { getFunctions, httpsCallable } from "firebase/functions";
+import useSnackbar from "../../Hooks/useSnackbar";
+import AppSnackbar from "../../Components/AppSnackbar/AppSnackbar";
+import LoadingLogo from "../../Components/LoadingLogo/LoadingLogo";
 
 export default function VistaCart() {
   const theme = useTheme();
   const dispatch = useDispatch();
   const items = useSelector((state) => state.cart.items);
   const cliente = useSelector((state) => state.cliente);
-  const [tipoTransporte, setTipoTransporte] = useState("soloIda");
+  const [tipoTransporte, setTipoTransporte] = useState("");
   const [selectedItems, setSelectedItems] = useState([]);
   const [activeModal, setActiveModal] = useState(null);
   const [selectedItemsModal, setSelectedItemsModal] = useState(null);
   const [openCliente, setOpenCliente] = useState(false);
   const [openDireccion, setOpenDireccion] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const isXs = useMediaQuery(theme.breakpoints.down("sm"));
   const isFullScreen = useMediaQuery("(max-width:915px)");
   const isSmallScreen = useMediaQuery("(max-width:600px)");
 
-  const [openSnackbar, setOpenSnackbar] = useState(false);
-  const [snackbarMessage, setSnackbarMessage] = useState("");
-  const [snackbarSeverity, setSnackbarSeverity] = useState("success");
-
-  const handleCloseSnackbar = () => {
-    setOpenSnackbar(false);
-  };
+  const { snackbar, showSnackbar, closeSnackbar } = useSnackbar("success");
 
   const handleOpenModal = (item, type) => {
     setSelectedItemsModal(item);
@@ -72,19 +73,21 @@ export default function VistaCart() {
 
   const handleCloseDireccion = () => setOpenDireccion(false);
 
-  const handleQtyChange = (id, quantity) => {
+  const handleQtyChange = (lineId, quantity) => {
     if (quantity < 1) return;
-    dispatch(updateQty({ id, quantity }));
+    dispatch(updateQty({ lineId, quantity }));
   };
 
-  const handleDaysChange = (id, days) => {
+  const handleDaysChange = (lineId, days) => {
     if (days < 1) return;
-    dispatch(updateDays({ id, days }));
+    dispatch(updateDays({ lineId, days }));
   };
 
   const handleToggleSelect = (id) => {
     setSelectedItems((prev) =>
-      prev.includes(id) ? prev.filter((itemId) => itemId !== id) : [...prev, id]
+      prev.includes(id)
+        ? prev.filter((itemId) => itemId !== id)
+        : [...prev, id],
     );
   };
 
@@ -93,6 +96,63 @@ export default function VistaCart() {
       dispatch(removeFromCart(id));
     });
     setSelectedItems([]);
+  };
+
+  const validarCarrito = () => {
+    if (items.length === 0) {
+      showSnackbar("No hay equipos en el carrito", "warning");
+      return false;
+    }
+
+    return true;
+  };
+
+  const handleSendQuotation = async () => {
+    try {
+      const quotationData = {
+        tipo: cliente.tipo || "persona",
+        empresa: cliente.nombre || "",
+        nit: cliente.identificacion || "",
+        telefono: cliente.telefono || "",
+        direccion: cliente.direccion?.detalle || "",
+        barrio: cliente.direccion?.barrio || "",
+        otrosDatos: cliente.direccion?.otrosDatos || "",
+        departamento: cliente.direccion?.departamento || "",
+        municipio: cliente.direccion?.municipio || "",
+        fecha: new Date().toISOString().split("T")[0],
+        items: items.map((item) => ({
+          id: item.id,
+          description:
+            (item.subtitulo?.trim() || item.description || item.name) +
+            (item.varianteSeleccionada ? ` (${item.varianteSeleccionada})` : ""),
+          quantity: item.quantity || 1,
+          day: item.days || 1,
+          price: item.price || 0,
+          subtotal: item.subtotal || 0,
+        })),
+        transporte,
+        valorTransporte: 0,
+        deposito: cliente.deposito ?? true,
+        valorDeposito: 0,
+        iva: cliente.iva ?? true,
+        ivaNumero: 0,
+        subtotalNumero: 0,
+        subtotal: "$0",
+        totalNumero: 0,
+        total: "$0",
+      };
+
+      const functions = getFunctions();
+      const crearCotizacionFn = httpsCallable(functions, "crearCotizacion");
+
+      await crearCotizacionFn(quotationData);
+
+      showSnackbar("Solicitud enviada correctamente", "success");
+    } catch (error) {
+      console.error(error);
+
+      showSnackbar("Error enviando solicitud", "error");
+    }
   };
 
   const gruposPorDias = items.reduce((acc, item) => {
@@ -109,30 +169,50 @@ export default function VistaCart() {
     no: "Sin transporte",
   };
 
-  const transporte = transporteLabel[tipoTransporte] || "No especificado";
+  const transporte = transporteLabel[tipoTransporte || "no"];
 
-  const message = encodeURIComponent(
-    "👋 *Hola! Quiero alquilar los siguientes equipos:*\n\n" +
-      `👤 *Nombre:* ${cliente.nombre}\n` +
-      `🆔 *NIT/CC:* ${cliente.identificacion}\n` +
-      `📍 *Dirección:* ${
-        cliente.direccion
-          ? `${cliente.direccion.detalle}, ${cliente.direccion.barrio}, ${cliente.direccion.municipio}, ${cliente.direccion.departamento}, ${cliente.direccion.otrosDatos}`
-          : ""
-      }\n` +
-      `🚚 *Transporte:* ${transporte}\n\n` +
-      items
-        .map(
-          (item, index) =>
-            `*${index + 1}.* 🛠 *${item.name}*\n` +
-            `📦 Cantidad: ${item.quantity}\n` +
-            `📅 Días: ${item.days}\n`
-        )
-        .join("") +
-      "Gracias! 🙏"
-  );
+  const handleEnviarPedido = () => {
+    const message = encodeURIComponent(
+      "👋 *Hola! Quiero alquilar los siguientes equipos:*\n\n" +
+        `👤 *Nombre:* ${cliente.nombre}\n` +
+        `🆔 *NIT/CC:* ${cliente.identificacion}\n` +
+        `📍 *Dirección:* ${
+          cliente.direccion
+            ? `${cliente.direccion.detalle}, ${cliente.direccion.barrio}, ${cliente.direccion.municipio}, ${cliente.direccion.departamento}, ${cliente.direccion.otrosDatos}`
+            : ""
+        }\n` +
+        `🚚 *Transporte:* ${transporte}\n\n` +
+        items
+          .map(
+            (item, index) =>
+              `*${index + 1}.* 🛠 *${item.name}${
+                item.varianteSeleccionada
+                  ? ` (${item.varianteSeleccionada})`
+                  : ""
+              }*\n` +
+              `📦 Cantidad: ${item.quantity}\n` +
+              `📅 Días: ${item.days}\n`,
+          )
+          .join("") +
+        "Gracias! 🙏",
+    );
 
-  const whatsappLink = `https://wa.me/573028446805?text=${message}`;
+    const whatsappLink = `https://wa.me/573028446805?text=${message}`;
+    window.open(whatsappLink, "_blank");
+  };
+
+  const handleProcesarSolicitud = async () => {
+    if (!validarCarrito()) return;
+    setLoading(true);
+    try {
+      await handleSendQuotation();
+      handleEnviarPedido();
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (loading) return <LoadingLogo text="Enviando solicitud..." />;
 
   return (
     <Box
@@ -148,7 +228,7 @@ export default function VistaCart() {
     >
       <Box
         sx={{
-          pt: isFullScreen ? { xs: 1, sm: 1.5 } : 9.5,
+          pt: isFullScreen ? { sm: 1 } : { md: 8, lg: 9 },
           pl: { xs: 1, sm: 1.5 },
           pr: !isFullScreen ? "260px" : { xs: 1, sm: 1.5 },
           // border: "2px solid red",
@@ -170,15 +250,24 @@ export default function VistaCart() {
               // border: "2px solid red",
             }}
           >
-            <ShoppingCartIcon
+            <Camion
               cantidad={items.length}
+              size={isXs ? 28 : 38}
               color={
                 theme.palette.mode === "light"
                   ? theme.palette.primary.main
                   : theme.palette.secondary.light
               }
             />
-            <Typography variant="h5">Mi negocio.com.</Typography>
+            <Typography
+              variant="h5"
+              gutterBottom
+              sx={{
+                paddingTop: "8px",
+              }}
+            >
+              Mi negocio.
+            </Typography>
           </Box>
 
           <Box
@@ -256,7 +345,7 @@ export default function VistaCart() {
             }
             onChange={(e) => {
               if (e.target.checked) {
-                setSelectedItems(items.map((item) => item.id));
+                setSelectedItems(items.map((item) => item.lineId));
               } else {
                 setSelectedItems([]);
               }
@@ -281,14 +370,14 @@ export default function VistaCart() {
             }}
           >
             <Typography variant="body1">
-              No has agregado ningún Producto
+              No has agregado ningún equipo
             </Typography>
           </Box>
         ) : (
           <>
             {items.map((item) => (
               <Box
-                key={item.id}
+                key={item.lineId}
                 sx={{
                   display: "flex",
                   width: "100%",
@@ -308,10 +397,10 @@ export default function VistaCart() {
                 >
                   {isFullScreen && (
                     <Checkbox
-                      id={`checkbox-${item.id}`}
-                      name={`checkbox-${item.id}`}
-                      checked={selectedItems.includes(item.id)}
-                      onChange={() => handleToggleSelect(item.id)}
+                      id={`checkbox-${item.lineId}`}
+                      name={`checkbox-${item.lineId}`}
+                      checked={selectedItems.includes(item.lineId)}
+                      onChange={() => handleToggleSelect(item.lineId)}
                       icon={<RadioButtonUncheckedIcon fontSize="small" />}
                       checkedIcon={<CheckCircleIcon fontSize="small" />}
                       sx={{
@@ -363,6 +452,9 @@ export default function VistaCart() {
                       }}
                     >
                       {item.name}
+                      {item.varianteSeleccionada
+                        ? ` (${item.varianteSeleccionada})`
+                        : ""}
                     </Typography>
                   </Box>
 
@@ -410,7 +502,7 @@ export default function VistaCart() {
                       >
                         <Button
                           onClick={() =>
-                            handleDaysChange(item.id, item.days - 1)
+                            handleDaysChange(item.lineId, item.days - 1)
                           }
                           disabled={item.days <= 1}
                           sx={{
@@ -449,7 +541,7 @@ export default function VistaCart() {
 
                         <Button
                           onClick={() =>
-                            handleDaysChange(item.id, item.days + 1)
+                            handleDaysChange(item.lineId, item.days + 1)
                           }
                           sx={{
                             minWidth: { xs: 28 },
@@ -506,7 +598,7 @@ export default function VistaCart() {
                       >
                         <Button
                           onClick={() =>
-                            handleQtyChange(item.id, item.quantity - 1)
+                            handleQtyChange(item.lineId, item.quantity - 1)
                           }
                           disabled={item.quantity <= 1}
                           sx={{
@@ -545,7 +637,7 @@ export default function VistaCart() {
 
                         <Button
                           onClick={() =>
-                            handleQtyChange(item.id, item.quantity + 1)
+                            handleQtyChange(item.lineId, item.quantity + 1)
                           }
                           sx={{
                             minWidth: { xs: 28 },
@@ -586,7 +678,7 @@ export default function VistaCart() {
                     >
                       <Button
                         variant="danger"
-                        onClick={() => dispatch(removeFromCart(item.id))}
+                        onClick={() => dispatch(removeFromCart(item.lineId))}
                       >
                         Eliminar
                       </Button>
@@ -605,15 +697,13 @@ export default function VistaCart() {
           flexDirection: "column",
           justifyContent: isFullScreen ? "flex-start" : "center",
           width: isFullScreen ? "100%" : "260px",
-          height: isFullScreen ? "auto" : "86vh",
+          height: isFullScreen ? "auto" : "90vh",
           position: isFullScreen ? "relative" : "fixed",
-          top: isFullScreen ? "auto" : "80px",
-          right: isFullScreen ? "auto" : "0px",
-          zIndex: isFullScreen ? "auto" : "1300",
-          pt: 1,
-          pb: isFullScreen ? { xs: 9, sm: 9.5 } : 1,
-          pl: 2,
-          pr: 2,
+          top: isFullScreen ? "auto" : 80,
+          right: isFullScreen ? "auto" : 0,
+          zIndex: isFullScreen ? "auto" : 1300,
+          p: 2,
+          pb: isFullScreen ? { xs: 9, sm: 10 } : 2,
           bgcolor: theme.palette.background.paper,
           // border: "2px solid red",
         }}
@@ -649,7 +739,7 @@ export default function VistaCart() {
               {items.map((item) => (
                 <Typography
                   variant="body2"
-                  key={item.id}
+                  key={item.lineId}
                   sx={{
                     pl: 2,
                     fontSize: {
@@ -658,6 +748,9 @@ export default function VistaCart() {
                   }}
                 >
                   {item.quantity} _ {item.name}
+                  {item.varianteSeleccionada
+                    ? ` (${item.varianteSeleccionada})`
+                    : ""}
                 </Typography>
               ))}
             </Box>
@@ -773,31 +866,18 @@ export default function VistaCart() {
         <Button
           variant="whatsapp"
           startIcon={<WhatsAppIcon />}
-          href={whatsappLink}
-          target="_blank"
-          rel="noopener noreferrer"
           fullWidth
+          onClick={handleProcesarSolicitud}
         >
-          Confirmar Pedido
+          Solicitar Cotización
         </Button>
       </Box>
 
-      <Modal open={Boolean(activeModal)} onClose={() => setActiveModal(null)}>
-        <Box
-          sx={{
-            bgcolor: "background.default",
-            p: 4,
-            width: { xs: 350, sm: 400 },
-            borderRadius: 2,
-            mx: "auto",
-            mt: "20vh",
-            boxShadow: 24,
-          }}
-        >
-          <Typography variant="h5" gutterBottom sx={{ mb: 2 }}>
-            {activeModal === "days" ? "Editar días" : "Editar cantidad"}
-          </Typography>
-
+      <Dialog open={Boolean(activeModal)} onClose={() => setActiveModal(null)} maxWidth="xs" fullWidth>
+        <DialogTitle>
+          {activeModal === "days" ? "Editar días" : "Editar cantidad"}
+        </DialogTitle>
+        <DialogContent>
           <TextField
             type="number"
             inputProps={{ min: 1 }}
@@ -810,9 +890,11 @@ export default function VistaCart() {
             }
             label={activeModal === "days" ? "Días" : "Cantidad"}
             variant="outlined"
-            sx={{ mb: 2 }}
+            fullWidth
+            sx={{ mt: 1 }}
           />
-
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button
             variant="contained"
             color="success"
@@ -823,9 +905,9 @@ export default function VistaCart() {
               if (isNaN(value) || value < 1) return;
 
               if (activeModal === "days") {
-                handleDaysChange(selectedItemsModal.id, value);
+                handleDaysChange(selectedItemsModal.lineId, value);
               } else if (activeModal === "quantity") {
-                handleQtyChange(selectedItemsModal.id, value);
+                handleQtyChange(selectedItemsModal.lineId, value);
               }
 
               setActiveModal(null);
@@ -834,41 +916,10 @@ export default function VistaCart() {
           >
             Guardar
           </Button>
-        </Box>
-      </Modal>
+        </DialogActions>
+      </Dialog>
 
-      <Snackbar
-        open={openSnackbar}
-        autoHideDuration={4000}
-        onClose={handleCloseSnackbar}
-        anchorOrigin={{ vertical: "top", horizontal: "center" }}
-        sx={{
-          "&.MuiSnackbar-root": {
-            position: "fixed",
-            top: "50% !important",
-            left: "50% !important",
-            transform: "translate(-50%, -50%)",
-            zIndex: 1300,
-          },
-        }}
-      >
-        <Alert
-          onClose={handleCloseSnackbar}
-          severity={snackbarSeverity}
-          variant="filled"
-          sx={{
-            width: "100%",
-            bgcolor: (theme) =>
-              theme.palette[snackbarSeverity]?.main ||
-              theme.palette.primary.main,
-            color: (theme) =>
-              theme.palette[snackbarSeverity]?.contrastText ||
-              theme.palette.primary.contrastText,
-          }}
-        >
-          {snackbarMessage}
-        </Alert>
-      </Snackbar>
+      <AppSnackbar snackbar={snackbar} onClose={closeSnackbar} />
     </Box>
   );
 }

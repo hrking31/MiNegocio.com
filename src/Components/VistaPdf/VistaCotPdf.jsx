@@ -1,162 +1,194 @@
-import React from "react";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
 import Logo from "../../assets/MiNegocio.png";
 
-import {
-  Page,
-  Text,
-  View,
-  Document,
-  Image,
-  StyleSheet,
-} from "@react-pdf/renderer";
+export default function generarCotizacion(values) {
+  const doc = new jsPDF();
 
-const styles = StyleSheet.create({
-  page: {
-    fontFamily: "Helvetica",
-    padding: "40px",
-    maxWidth: "600px",
-    position: "relative",
-  },
-  header: {
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: "20px",
-  },
-  titleContainer: {
-    flex: 1,
-    marginRight: 20,
-  },
-  title: {
-    fontSize: 18,
-    color: "blue",
-    textAlign: "center",
-  },
-  subHeader: {
-    textAlign: "center",
-    color: "red",
-    marginTop: "10px",
-    marginBottom: "12px",
-    fontSize: "12px",
-  },
-  fecha: {
-    fontSize: "12px",
-    color: "#444",
-    marginBottom: "20px",
-  },
-  cotizacion: {
-    fontSize: "20px",
-    textAlign: "center",
-    color: "#444",
-    marginTop: "20px",
-    fontWeight: "bold",
-  },
-  text: {
-    fontSize: "12px",
-    marginBottom: "5px",
-    color: "#444",
-  },
-  itemDescription: {
-    flex: 2,
-    fontSize: "12px",
-    wordBreak: "break-all",
-    marginBottom: "5px",
-  },
-  empresa: {
-    fontSize: "12px",
-    color: "#444",
-    marginBottom: "20px",
-  },
-  logo: {
-    width: "75px",
-    marginLeft: 30,
-  },
-  contentContainer: {
-    marginBottom: "10px",
-  },
-  piePagina: {
-    fontSize: "12px",
-    color: "blue",
-    textAlign: "center",
-    position: "absolute",
-    bottom: 30,
-    left: 0,
-    right: 0,
-  },
-  totalContainer: {
-    fontSize: "18px",
-    color: "#444",
-    textAlign: "right",
-    fontWeight: "bold",
-    marginTop: "20px",
-  },
-  item: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    borderBottom: "1px dotted #ccc",
-    marginBottom: "5px",
-  },
-  itemSubtotal: {
-    fontSize: "12px",
-    textAlign: "right",
-  },
-});
+  // === ENCABEZADO ===
+  doc.addImage(Logo, "PNG", 30, 8, 25, 25);
 
-const VistaCotPdf = ({ values }) => {
-  return (
-    <Document>
-      <Page size="letter" style={styles.page}>
-        <View style={styles.header}>
-          <View style={styles.logo}>
-            <Image style={styles.logo} src={Logo} />
-          </View>
-          <View style={styles.titleContainer}>
-            <Text style={styles.title}> Mi negocio.com</Text>
-            <View style={styles.subHeader}>
-              <Text>
-                La solución todo en uno para gestionar tu negocio,{"\n"}
-                productos, y clientes.
-              </Text>
-              <Text> Nit: 72.272.605 - 1</Text>
-            </View>
-          </View>
-        </View>
+  doc.setFontSize(9);
+  doc.setTextColor(180, 180, 180);
+  doc.text(values.cotizacionId || "", 200, 12, { align: "right" });
 
-        <View style={styles.contentContainer}>
-          <View style={styles.fecha}>
-            <Text style={styles.text}> Barranquilla, {values.value.fecha}</Text>
-          </View>
-          <View style={styles.empresa}>
-            <Text> Señores: {values.value.empresa}</Text>
-            <Text> Nit: {values.value.nit}</Text>
-            <Text> Obra: {values.value.direccion}</Text>
-          </View>
+  doc.setFontSize(16);
+  doc.setTextColor(0, 0, 255);
+  doc.text("Mi negocio.com", 105, 18, { align: "center" });
 
-          <Text style={styles.cotizacion}>Cotización</Text>
-          {values.value.items.map((item, index) => (
-            <View key={index} style={styles.item}>
-              <Text style={styles.itemDescription}>
-                {item.quantity} {item.description}
-              </Text>
-              <Text style={styles.itemSubtotal}>{item.subtotal}</Text>
-            </View>
-          ))}
+  doc.setFontSize(10);
+  doc.setTextColor(255, 0, 0);
+  doc.text("La solución todo en uno para gestionar tu negocio,", 105, 24, {
+    align: "center",
+  });
+  doc.text("productos, y clientes.", 105, 29, { align: "center" });
+  doc.text("Nit: 72.272.605 - 1", 105, 34, { align: "center" });
 
-          <View style={styles.totalContainer}>
-            <Text>Total: {values.value.total}</Text>
-          </View>
-        </View>
+  // Fecha
+  doc.setFontSize(10);
+  doc.setTextColor(68, 68, 68);
+  doc.text(`Barranquilla, ${values.fecha}`, 20, 50);
 
-        <View style={styles.piePagina}>
-          <Text> hrking31@gmail.com</Text>
-          <Text> hrking31@hotmail.com</Text>
-          <Text>Cra. 68 #74-158 Tel 605 3258759 - 302 8446805</Text>
-          <Text>BARRANQUILLA - COLOMBIA</Text>
-        </View>
-      </Page>
-    </Document>
+  // Datos del cliente
+  doc.setFontSize(12);
+  doc.setTextColor(0, 0, 0);
+  doc.text(
+    `${values.tipo === "empresa" ? "Señores" : "Nombre"}: ${values.empresa}`,
+    20,
+    63,
   );
-};
 
-export default VistaCotPdf;
+  doc.text(
+    `${values.tipo === "empresa" ? "NIT" : "Cédula"}: ${values.nit}`,
+    20,
+    70,
+  );
+
+  doc.text(`Tel: ${values.telefono}`, 20, 77);
+
+  doc.text(
+    `${
+      values.tipo === "empresa" ? "Obra" : "Dirección"
+    }: ${values.direccion} ${values.barrio}${
+      values.otrosDatos ? `, ${values.otrosDatos}` : ""
+    }`,
+    20,
+    84,
+  );
+
+  doc.text(
+    `${values.municipio}${
+      values.municipio && values.departamento ? ", " : ""
+    }${values.departamento}`,
+    20,
+    91,
+  );
+
+  // Título de la cotización
+  doc.setFontSize(16);
+  doc.setTextColor(68, 68, 68);
+  doc.text("COTIZACIÓN", 105, 100, { align: "center" });
+
+  // === TABLA DE ITEMS ===
+  autoTable(doc, {
+    startY: 105,
+
+    head: [["Cantidad", "Descripción", "Valor"]],
+
+    body: [
+      ...values.items.map((item) => [
+        item.quantity,
+        [
+          item.description,
+          item.day === "1" ? `${item.day} día` : `${item.day} días`,
+        ]
+          .filter(Boolean)
+          .join(" x "),
+        item.subtotal,
+      ]),
+
+      // Espacio
+      ["", "", ""],
+
+      // Subtotal
+      ["", "Subtotal", values.subtotal],
+
+      // IVA
+      [
+        `IVA`,
+        "",
+        Number(values.ivaNumero).toLocaleString("es-CO", {
+          style: "currency",
+          currency: "COP",
+        }),
+      ],
+
+      // Depósito
+      [
+        `Depósito`,
+        "",
+        Number(values.valorDeposito).toLocaleString("es-CO", {
+          style: "currency",
+          currency: "COP",
+        }),
+      ],
+
+      // Transporte
+      [
+        `Transporte`,
+        `${values.transporte}`,
+        Number(values.valorTransporte).toLocaleString("es-CO", {
+          style: "currency",
+          currency: "COP",
+        }),
+      ],
+
+      // Total
+      ["", "TOTAL", values.total],
+    ],
+
+    styles: {
+      fontSize: 10,
+      halign: "center",
+    },
+
+    columnStyles: {
+      0: {
+        cellWidth: 30,
+        halign: "center",
+      },
+
+      1: {
+        cellWidth: 100,
+        halign: "left",
+      },
+
+      2: {
+        cellWidth: 40,
+        halign: "right",
+      },
+    },
+
+    margin: {
+      left: 20,
+      right: 20,
+    },
+
+    didParseCell: function (data) {
+      const rowIndex = data.row.index;
+      const itemsLength = values.items.length;
+
+      // Subtotal
+      if (rowIndex === itemsLength + 1) {
+        data.cell.styles.fontSize = 12;
+        data.cell.styles.fontStyle = "bold";
+        if (data.column.index === 1) {
+          data.cell.styles.halign = "right";
+        }
+      }
+
+      // Total
+      if (rowIndex === itemsLength + 5) {
+        data.cell.styles.fontSize = 12;
+        data.cell.styles.fontStyle = "bold";
+        if (data.column.index === 1) {
+          data.cell.styles.halign = "right";
+        }
+      }
+    },
+  });
+
+  // === PIE DE PÁGINA ===
+  doc.setFontSize(10);
+  doc.setFont(undefined, "normal");
+  doc.setTextColor(0, 0, 255);
+  doc.text("hrking31@gmail.com", 105, 270, { align: "center" });
+  doc.text("hrking31@hotmail.com", 105, 275, { align: "center" });
+  doc.text("Cra. 68 #74-158 Tel 605 3258759 - 302 8446805", 105, 280, {
+    align: "center",
+  });
+  doc.text("BARRANQUILLA - COLOMBIA", 105, 285, { align: "center" });
+
+  // Guardar PDF
+  doc.save(`${values.cotizacionId}.pdf`);
+}

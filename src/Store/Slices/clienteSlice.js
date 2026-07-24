@@ -3,6 +3,7 @@ import { createSlice } from "@reduxjs/toolkit";
 const initialState = {
   tipo: "",
   nombre: "",
+  telefono: "",
   identificacion: "",
   direccion: {
     detalle: "",
@@ -11,6 +12,8 @@ const initialState = {
     departamento: "",
     municipio: "",
   },
+  iva: true,
+  deposito: true,
 };
 
 const clienteSlice = createSlice({
@@ -18,11 +21,30 @@ const clienteSlice = createSlice({
   initialState,
   reducers: {
     setCliente: (state, action) => {
-      const { tipo, nombre, identificacion, direccion } = action.payload;
+      const {
+        tipo,
+        nombre,
+        telefono,
+        identificacion,
+        direccion,
+        iva,
+        deposito,
+      } = action.payload;
       state.tipo = tipo;
       state.nombre = nombre;
+      state.telefono = telefono;
       state.identificacion = identificacion;
       state.direccion = direccion;
+      state.iva = iva;
+      state.deposito = deposito;
+    },
+
+    actualizarCliente: (state, action) => {
+      const { tipo, nombre, telefono, identificacion } = action.payload;
+      if (tipo !== undefined) state.tipo = tipo;
+      if (nombre !== undefined) state.nombre = nombre;
+      if (telefono !== undefined) state.telefono = telefono;
+      if (identificacion !== undefined) state.identificacion = identificacion;
     },
 
     actualizarDireccion: (state, action) => {
@@ -35,9 +57,15 @@ const clienteSlice = createSlice({
         state.direccion.departamento = departamento;
       if (municipio !== undefined) state.direccion.municipio = municipio;
     },
+
+    clearCliente: () => initialState,
   },
 });
 
-export const { setCliente, clearCliente, actualizarDireccion } =
-  clienteSlice.actions;
+export const {
+  setCliente,
+  clearCliente,
+  actualizarCliente,
+  actualizarDireccion,
+} = clienteSlice.actions;
 export default clienteSlice.reducer;
