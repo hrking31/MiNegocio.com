@@ -24,3 +24,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Carpetas temporales de limpieza de bloqueos de git (Cowork device bridge)
+_to_delete/
+.git_locks_to_delete/
