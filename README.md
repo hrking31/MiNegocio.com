@@ -1,170 +1,139 @@
-# **💼Catálogo Digital Versátil para cualquier tipo de producto**
+**Español** · [English](README.en.md)
 
-## **Descripción**
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/logo-oscuro.svg">
+    <img alt="Mi negocio.com" src="docs/logo/logo-claro.svg" width="420">
+  </picture>
+</h1>
 
-Este proyecto es una aplicación web desarrollada en **React (Vite)** que permite gestionar un **catálogo digital de productos** con funcionalidades **CRUD** (crear, editar y eliminar productos). Además, ofrece la generación de **cotizaciones y cuentas de cobro en formato PDF**, personalizadas con el membrete de la empresa y con opción de descarga.
+<p align="center">Alquiler, cotizaciones y cobros en un solo lugar</p>
 
-Los datos de los productos se almacenan en **Firebase Firestore**, y las imágenes en **Firebase Storage**, garantizando un sistema escalable y en tiempo real.
+<p align="center">
+  <a href="https://mi-negocio-30949.web.app"><strong>Visitar el sitio →</strong></a>
+</p>
 
-👉 Accede a la aplicación aquí:
-🌐 [Ver aplicación en línea](https://mi-negocio-30949.web.app/)
+Sistema para negocios que alquilan equipos: los clientes arman su pedido en la tienda y el negocio lo cotiza, factura y le hace seguimiento desde un panel. Se entra como visitante, sin registro.
 
-## **✨Características**
+<p align="center">
+  <img src="https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black" alt="React 18">
+  <img src="https://img.shields.io/badge/Vite-6-646CFF?logo=vite&logoColor=white" alt="Vite 6">
+  <img src="https://img.shields.io/badge/MUI-5-007FFF?logo=mui&logoColor=white" alt="MUI 5">
+  <img src="https://img.shields.io/badge/Firebase-12-FFCA28?logo=firebase&logoColor=black" alt="Firebase 12">
+  <img src="https://img.shields.io/badge/PWA-instalable-5A0FC8?logo=pwa&logoColor=white" alt="PWA">
+</p>
 
-✅ Catálogo digital versátil para cualquier tipo de producto  
-✅ Funcionalidades **CRUD** completas (crear, editar y eliminar productos)  
-✅ Generación de **cotizaciones** en PDF con membrete de la empresa  
-✅ Creación de **cuentas de cobro** en PDF con opción de descarga  
-✅ Uso de **Firebase Firestore** para el almacenamiento de datos  
-✅ Almacenamiento de imágenes en **Firebase Storage**  
-✅ Sistema de autenticación con Firebase Authentication que permite a los usuarios acceder según su rol y nivel de permisos asignado  
-✅ Interfaz moderna con **Material-UI (MUI)**
+<p align="center">
+  <img src="https://img.shields.io/badge/Desplegar_en-Firebase_Hosting-FFCA28?logo=firebase&logoColor=black" alt="Desplegar en Firebase Hosting">
+</p>
 
-## **Tecnologías Utilizadas 🔧**
+## Capturas
 
-- **Frontend:** React (Vite), Material-UI (MUI), JavaScript, CSS
-- **Backend:** Firebase Firestore, Firebase Storage, Firebase Authentication
-- **Generación de PDFs:** jsPDF
-- **Estado Global:** Redux Toolkit
+<p align="center">
+  <img src="docs/capturas/pc-panel.png" alt="Panel de gestión en un computador" width="100%">
+</p>
 
-## **Instalación y Configuración**
+<p align="center">
+  <img src="docs/capturas/pc-cotizacion.png" alt="Formulario de cotización en un computador" width="100%">
+</p>
 
-### **1. Clonar el repositorio**
+<p align="center">
+  <img src="docs/capturas/movil-acceso.png" alt="Entrada como visitante en un celular" width="28%">
+  &nbsp;&nbsp;
+  <img src="docs/capturas/movil-panel.png" alt="Panel de gestión en un celular" width="28%">
+  &nbsp;&nbsp;
+  <img src="docs/capturas/movil-cotizacion.png" alt="Cotización en un celular" width="28%">
+</p>
+
+## Funciones
+
+| | |
+|---|---|
+| 🛒 **Tienda** | Catálogo, buscador y carrito; el pedido llega por WhatsApp y al panel |
+| 📺 **Modo kiosco** | La tienda en una pantalla para el mostrador |
+| 🧾 **Cotizaciones** | Solicitudes de la tienda y documentos en PDF |
+| 💰 **Cuentas de cobro** | Creación, búsqueda y PDF |
+| 👥 **Clientes y facturas** | Fichas, abonos, devoluciones y seguimiento de cartera |
+| 🔧 **Equipos** | Crear, editar y eliminar, con fotos |
+| 🪪 **Usuarios** | Roles y permisos (en este sitio, usuarios de muestra) |
+| 🌙 **Modo claro y oscuro** | En computador y celular |
+
+Los datos son compartidos entre todos los visitantes: no escribas datos reales.
+
+## Tecnologías
+
+React · Vite · Material UI · Redux Toolkit · React Router · Firebase (Authentication, Firestore, Realtime Database, Hosting) · App Check · jsPDF · PWA · Vitest
+
+## Cómo funciona
+
+1. El cliente elige equipos en la tienda y envía su solicitud.
+2. El negocio la ve en el panel y prepara la cotización.
+3. Registra el cliente, sus facturas, abonos y devoluciones.
+4. El panel muestra equipos alquilados y pagos pendientes.
+
+Todo funciona en el plan gratuito de Firebase, sin funciones en la nube: las fotos se comprimen y se guardan en la base de datos.
+
+## Probar en local
+
+Necesitas Node.js 20 o superior y un proyecto de Firebase.
 
 ```bash
-https://github.com/hrking31/mi-negocio.com.git
-```
-
-### **2. Instalar dependencias**
-
-```bash
+git clone https://github.com/hrking31/MiNegocio.com.git
+cd MiNegocio.com
 npm install
-```
-
-### **3. Configurar Firebase**
-
-https://firebase.google.com/docs/web/setup?hl=es-419
-
-- Crear un proyecto en **Firebase**
-- Habilitar **Firestore Database** y **Firebase Storage**
-- Configurar las reglas de seguridad
-- Agregar el archivo `FirebaseConfig.js` en `/src/Components/Firebase/FirebaseConfig` con las credenciales de Firebase
-
-Ejemplo de `FirebaseConfig.js`:
-
-```js
-export const firebaseConfig = {
-  apiKey: "tu_api_key",
-  authDomain: "tu_auth_domain",
-  projectId: "tu_project_id",
-  storageBucket: "tu_storage_bucket",
-  messagingSenderId: "tu_messaging_sender_id",
-  appId: "tu_app_id",
-};
-```
-
-### **4. Ejecutar la aplicación**
-
-```bash
 npm run dev
 ```
 
-La aplicación estará disponible en:
+Antes de arrancar, en la consola de Firebase:
 
+1. Activa el acceso **Anónimo** en Authentication.
+2. Crea Firestore y Realtime Database, y publica las reglas: `firebase deploy --only firestore:rules,database`.
+3. Crea `src/Components/Firebase/firebaseConfig.js`:
+
+```js
+export default {
+  apiKey: "…",
+  authDomain: "…",
+  databaseURL: "…",
+  projectId: "…",
+  storageBucket: "…",
+  messagingSenderId: "…",
+  appId: "…",
+};
 ```
-http://localhost:5173/
-```
 
-## **Uso de la Aplicación**
+4. En `src/Components/Firebase/appCheckConfig.js`, pon tu clave de reCAPTCHA Enterprise o déjala vacía.
 
-⚙️ Panel de Administración (AdminForms):  
- Un completo dashboard con 6 acciones clave para el control del sistema:
+## Variables de entorno
 
-- **Agregar productos**: Añade nuevos productos con nombre, descripción e imágenes subidas a Firebase Storage. Se guardan en Firestore de forma estructurada.
-- **Editar productos**: Modifica cualquier detalle del producto (nombre, descripción e imágenes), con la posibilidad de eliminar, cambiar o reordenar las imágenes.
-- **Eliminar productos**: Elimina tanto el documento del equipo en Firestore como sus imágenes asociadas en Firebase Storage.
-- **Crear usuarios**: Permite registrar nuevos usuarios en Firebase Authentication y asignarles roles personalizados
-- **Eliminar usuarios**: Borra permanentemente usuarios del sistema desde Firebase Authentication.
-- **Crear Cotizaciones y Cuentas de Cobro**: Formularios personalizables para generar cotizaciones y cuentas de cobro profesionales.
+No usa variables de entorno: la configuración va en los dos archivos del paso anterior.
 
-## **Generación de Cotizaciones y Cuentas de Cobro**
+## Pruebas
 
-📄 Vista PDF en Tiempo Real + Descarga
-Mientras se diligencian los formularios de cotización o cuenta de cobro, la vista se actualiza en tiempo real mostrando un diseño tipo PDF, listo para impresión o descarga. El PDF incluye:
+| Comando | Qué hace |
+|---|---|
+| `npm run test:run` | Corre las pruebas |
+| `npm run test:coverage` | Pruebas con cobertura |
+| `npm run lint` | Revisa el estilo del código |
 
-### **Cotizaciones**
+## Licencia
 
-Permite ingresar datos como:
-
-- **Empresa**: Nombre, NIT, dirección y fecha.
-- **Productos**: Cantidad, días de alquiler y precio unitario.
-- **Total**: Se calcula automáticamente con base en los productos seleccionados.
-- **PDF**: Se genera un archivo PDF con el membrete de la empresa y todos los detalles de la cotización.
-
-### **Cuentas de Cobro**
-
-Permite ingresar manualmente los datos de la empresa, incluyendo:
-
-- **Nombre, NIT, dirección y fecha**.
-- **Detalle del concepto**: Se especifica el motivo del cobro.
-- **Suma total**: Se genera automáticamente con los valores ingresados.
-- **PDF**: Se genera un archivo PDF con el membrete de la empresa y la información ingresada.
-
-# 💡 ¿Por qué esta app es especial?
-
-✅ **Modular y escalable**: Fácil de adaptar a cualquier tipo de negocio (alquiler de equipos, venta de productos, servicios técnicos, etc.)
-
-✅ **Gestión centralizada**: Control total sobre usuarios, productos y documentos desde un solo panel
-
-✅ **Experiencia profesional**: Combinación de UX/UI moderna, datos en tiempo real y gestión eficiente de recursos
-
-✅ **Seguridad y permisos**: Control de acceso mediante roles personalizados y autenticación segura
+El código se publica bajo la licencia [MIT](LICENSE). © 2026 Hernando Rey. El dibujo de las manos del logo es de [Font Awesome Free](https://fontawesome.com/license/free) (CC BY 4.0). Los logos de medios de pago pertenecen a sus dueños y no los cubre la licencia.
 
 ---
 
-# 🚀 ¿Para qué sirve?
+<p align="center">
+  <a href="https://hernandorey-31.web.app/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/hrking31/hrking31/main/firma/firma-es-oscuro.svg">
+      <img alt="Hernando Rey, Desarrollador Full Stack e Ingeniero Electrónico" src="https://raw.githubusercontent.com/hrking31/hrking31/main/firma/firma-es-claro.svg" width="100%">
+    </picture>
+  </a>
+</p>
 
-**AdminApp** es ideal para:
-
-- Empresas que alquilan o venden productos
-- Emprendimientos que necesitan generar cotizaciones y facturas en PDF
-- Negocios que requieren gestión interna de productos, imágenes y usuarios
-
----
-
-# 📌 Este proyecto demuestra:
-
-- Manejo avanzado de React y Redux
-- Conexión e integración con el ecosistema Firebase
-- Gestión de archivos en la nube y base de datos en tiempo real
-- Diseño de interfaces modernas con Material UI
-- Generación de documentos tipo PDF a partir de formularios web
-- Arquitectura escalable, segura y centrada en la experiencia del usuario
-
-## 📸 Capturas de pantalla
-
-### Vista Escritorio
-
-<div align="center">
-  <img src="./src/assets/11.png" width="100%" />
-  <img src="./src/assets/22.png" width="100%" />
-  <img src="./src/assets/33.png" width="100%" />
-</div>
-
-
-### Vista Móvil
-
-<div align="center">
-  <img src="./src/assets/1.jpg" width="30%" />
-  <img src="./src/assets/2.jpg" width="30%" />
-  <img src="./src/assets/3.jpg" width="30%" />
-</div>
-
-
-## **Contribuciones**
-
-Si quieres contribuir al proyecto, eres bienvenido. Puedes hacer un **fork**, crear una nueva rama y enviar un **pull request**.
-
-## **Licencia**
-
-Este proyecto está bajo la licencia **MIT**.
+<p align="center">
+  <a href="https://hernandorey-31.web.app/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/hrking31/hrking31/main/firma/boton-portafolio-oscuro.svg"><img alt="Portafolio" src="https://raw.githubusercontent.com/hrking31/hrking31/main/firma/boton-portafolio-claro.svg" height="41"></picture></a>
+  <a href="https://www.linkedin.com/in/hernandorey/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/hrking31/hrking31/main/firma/boton-linkedin-oscuro.svg"><img alt="LinkedIn" src="https://raw.githubusercontent.com/hrking31/hrking31/main/firma/boton-linkedin-claro.svg" height="41"></picture></a>
+  <a href="https://github.com/hrking31"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/hrking31/hrking31/main/firma/boton-github-oscuro.svg"><img alt="GitHub" src="https://raw.githubusercontent.com/hrking31/hrking31/main/firma/boton-github-claro.svg" height="41"></picture></a>
+  <a href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to=hrking31@gmail.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/hrking31/hrking31/main/firma/boton-correo-oscuro.svg"><img alt="hrking31@gmail.com" src="https://raw.githubusercontent.com/hrking31/hrking31/main/firma/boton-correo-claro.svg" height="41"></picture></a>
+</p>

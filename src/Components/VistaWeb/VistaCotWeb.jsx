@@ -1,33 +1,77 @@
+import PropTypes from "prop-types";
 import { useSelector } from "react-redux";
-import Logo from "../../assets/MiNegocio.png";
+import LogoNegocio from "../../assets/MiNegocioDocumento.png";
 import { Box, Typography, Grid, useTheme, useMediaQuery } from "@mui/material";
+import { formatearMoneda } from "../../Utils/formato";
+import resumenCotizacion from "../Cotizacion/resumenCotizacion";
 
-export default function VistaCotWeb() {
+// `llenarAlto`: lado a lado y el iPad de pie (pedido del dueño, 2026-11-05),
+// como la hoja de la cuenta de cobro. La hoja llega hasta el borde de abajo,
+// con su propio desplazamiento, y el pie queda al fondo, como en una hoja de
+// verdad: el aire va entre los totales y el pie.
+export default function VistaCotWeb({ llenarAlto = false }) {
   const formValues = useSelector((state) => state.cotizacion);
   const items = useSelector((state) => state.cotizacion.value.items);
-  const total = useSelector((state) => state.cotizacion.value.total);
+  // Las mismas cifras del formulario y del PDF (ver resumenCotizacion).
+  const resumen = resumenCotizacion(formValues.value);
 
   const theme = useTheme();
   const isSmallScreen = useMediaQuery(theme.breakpoints.down("sm"));
+
+  // Un renglón de la cuenta: el rótulo a la izquierda y la cifra a la derecha,
+  // con la raya de abajo.
+  const renglon = (rotulo, valor) => (
+    <Box sx={{ mt: 2 }}>
+      <Grid
+        container
+        sx={{
+          borderBottom: `1px solid ${theme.palette.divider}`,
+        }}
+      >
+        <Grid item xs={6}>
+          <Typography variant="subtitle2">{rotulo}</Typography>
+        </Grid>
+
+        <Grid item xs={6} sx={{ textAlign: "right" }}>
+          <Typography variant="subtitle2">{valor}</Typography>
+        </Grid>
+      </Grid>
+    </Box>
+  );
 
   return (
     <Box
       sx={{
         fontFamily: "Arial, sans-serif",
         padding: isSmallScreen ? "20px" : "40px",
-        maxWidth: "800px",
-        margin: "0 auto",
-        backgroundColor: "white",
-        boxShadow: "0px 0px 20px rgba(0, 0, 0, 0.1)",
-        borderRadius: "10px",
+        width: "100%",
+        boxSizing: "border-box",
+        backgroundColor: theme.palette.custom.documentBackground,
+        boxShadow: 4,
+        borderRadius: 1.5,
         position: "relative",
         zIndex: 10,
+        ...(llenarAlto && {
+          height: "100%",
+          overflowY: "auto",
+          display: "flex",
+          flexDirection: "column",
+          "& > *": { flexShrink: 0 },
+        }),
+        // La hoja es blanca en los dos modos, así que su texto no puede seguir
+        // al tema: las variantes de tipografía traen color propio y en modo
+        // oscuro dejaban gris claro sobre blanco. Los colores del membrete
+        // (azul, rojo y la marca de agua) se declaran con "&&" para sobrevivir
+        // a esta regla.
+        "& .MuiTypography-root": {
+          color: theme.palette.custom.documentText,
+        },
       }}
     >
       <Grid
         container
         spacing={1}
-        direction={isSmallScreen ? "row" : "row"}
+        direction="row"
         alignItems="center"
         justifyContent="center"
         sx={{
@@ -37,10 +81,10 @@ export default function VistaCotWeb() {
       >
         <Grid item>
           <img
-            src={Logo}
+            src={LogoNegocio}
             alt="Logo"
             style={{
-              width: isSmallScreen ? "30px" : "100px",
+              width: isSmallScreen ? "60px" : "100px",
               height: "auto",
             }}
           />
@@ -53,7 +97,7 @@ export default function VistaCotWeb() {
             right: { xs: 10, sm: 20 },
             fontSize: { xs: "8px", sm: "10px", md: "12px" },
             fontWeight: 700,
-            color: "rgba(0,0,0,0.15)",
+            ...theme.marcaDeAgua,
             letterSpacing: { xs: 0.5, sm: 1.5 },
             textTransform: "uppercase",
             userSelect: "none",
@@ -68,25 +112,23 @@ export default function VistaCotWeb() {
             variant="h5"
             component="div"
             sx={{
-              color: "blue",
+              "&&": { color: "blue" },
               textAlign: "center",
               lineHeight: "1.2",
             }}
           >
-            Mi negocio.com
+            MI NEGOCIO.COM
           </Typography>
 
           <Typography
             variant="subtitle2"
             component="div"
             sx={{
-              color: "red",
+              "&&": { color: "red" },
               textAlign: "center",
             }}
           >
-            La solución todo en uno para gestionar{" "}
-            {isSmallScreen ? <br /> : " "}tu negocio,
-            {!isSmallScreen ? <br /> : " "} productos, y clientes.
+            La solución todo en uno para tu negocio, productos y clientes
             <br />
             Nit: 72.272.605 - 1
           </Typography>
@@ -124,7 +166,7 @@ export default function VistaCotWeb() {
       <Typography
         variant="h5"
         sx={{
-          color: theme.palette.mode === "light" ? "#3A5169" : "#A0AEC0",
+          color: theme.palette.custom.documentText,
           textAlign: "center",
           margin: "20px 0",
         }}
@@ -136,7 +178,10 @@ export default function VistaCotWeb() {
         <Grid
           container
           key={index}
-          sx={{ borderBottom: "1px solid #ccc", padding: "10px 0" }}
+          sx={{
+            borderBottom: `1px solid ${theme.palette.divider}`,
+            padding: "10px 0",
+          }}
         >
           <Grid item xs={6}>
             <Typography
@@ -164,79 +209,20 @@ export default function VistaCotWeb() {
           mt: "20px",
         }}
       >
-        Subtotal: {formValues.value.subtotal}
+        Subtotal: {formatearMoneda(resumen.subtotal)}
       </Typography>
 
-      <Box sx={{ mt: 2 }}>
-        <Grid
-          container
-          sx={{
-            borderBottom: "1px solid #ccc",
-          }}
-        >
-          <Grid item xs={6}>
-            <Typography variant="subtitle2">Iva</Typography>
-          </Grid>
-
-          <Grid item xs={6} sx={{ textAlign: "right" }}>
-            <Typography variant="subtitle2">
-              {Number(formValues.value.ivaNumero).toLocaleString("es-CO", {
-                style: "currency",
-                currency: "COP",
-              })}
-            </Typography>
-          </Grid>
-        </Grid>
-      </Box>
-
-      <Box sx={{ mt: 2 }}>
-        <Grid
-          container
-          sx={{
-            borderBottom: "1px solid #ccc",
-          }}
-        >
-          <Grid item xs={6}>
-            <Typography variant="subtitle2">Depósito</Typography>
-          </Grid>
-
-          <Grid item xs={6} sx={{ textAlign: "right" }}>
-            <Typography variant="subtitle2">
-              {Number(formValues.value.valorDeposito).toLocaleString("es-CO", {
-                style: "currency",
-                currency: "COP",
-              })}
-            </Typography>
-          </Grid>
-        </Grid>
-      </Box>
-
-      <Box sx={{ mt: 2 }}>
-        <Grid
-          container
-          sx={{
-            borderBottom: "1px solid #ccc",
-          }}
-        >
-          <Grid item xs={6}>
-            <Typography variant="subtitle2">
-              Transporte: {formValues.value.transporte}
-            </Typography>
-          </Grid>
-
-          <Grid item xs={6} sx={{ textAlign: "right" }}>
-            <Typography variant="subtitle2">
-              {Number(formValues.value.valorTransporte).toLocaleString(
-                "es-CO",
-                {
-                  style: "currency",
-                  currency: "COP",
-                },
-              )}
-            </Typography>
-          </Grid>
-        </Grid>
-      </Box>
+      {renglon("Iva", formatearMoneda(resumen.iva))}
+      {/* El depósito, entre el IVA y el transporte, siempre (pedido del
+          dueño, 2026-11-05): suma al total y se aclara que se devuelve. */}
+      {renglon(
+        "Depósito (se devuelve al recibir los equipos)",
+        formatearMoneda(resumen.deposito),
+      )}
+      {renglon(
+        `Transporte: ${formValues.value.transporte ?? ""}`,
+        formatearMoneda(resumen.transporte),
+      )}
 
       <Typography
         variant="subtitle1"
@@ -245,16 +231,15 @@ export default function VistaCotWeb() {
           mt: "20px",
         }}
       >
-        Total: {total}
+        Total: {formatearMoneda(resumen.total)}
       </Typography>
 
+      {llenarAlto && <Box sx={{ flexGrow: 1 }} />}
       <Box sx={{ mt: "40px", textAlign: "center" }}>
         <Typography
-          variant="caption"
+          variant="documentoPie"
           sx={{
-            fontSize: isSmallScreen ? "0.625rem" : "0.75rem",
-            color: "blue",
-            lineHeight: "1.2",
+            "&&": { color: "blue" },
           }}
         >
           hrking31@gmail.com
@@ -269,3 +254,7 @@ export default function VistaCotWeb() {
     </Box>
   );
 }
+
+VistaCotWeb.propTypes = {
+  llenarAlto: PropTypes.bool,
+};

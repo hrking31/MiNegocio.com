@@ -13,7 +13,8 @@ import {
   useTheme,
   useMediaQuery,
 } from "@mui/material";
-import { Add, Remove } from "@mui/icons-material";
+import Add from "@mui/icons-material/Add";
+import Remove from "@mui/icons-material/Remove";
 import PropTypes from "prop-types";
 import { useDispatch, useSelector  } from "react-redux";
 import { addToCart } from "../../Store/Slices/cartSlice.js";
@@ -116,25 +117,15 @@ export default function ProductCardDetail({ product }) {
           onClick={handleDecrement(setValue, value)}
           disableRipple
           sx={{
-            minWidth: { xs: 28 },
-            height: { xs: 28 },
+            ...theme.botonDeCantidad,
             borderRadius: "50%",
-            padding: 0,
             minHeight: 0,
-            backgroundColor: "transparent",
-            boxShadow: "none",
-            "&:hover": {
-              backgroundColor: "transparent",
-              boxShadow: "none",
-            },
           }}
         >
           <Remove
             sx={{
               color:
-                theme.palette.mode === "light"
-                  ? theme.palette.primary.main
-                  : theme.palette.secondary.light,
+                theme.palette.custom.accent,
             }}
           />
         </Button>
@@ -151,23 +142,13 @@ export default function ProductCardDetail({ product }) {
           onClick={handleIncrement(setValue, value)}
           disableRipple
           sx={{
-            minWidth: { xs: 28 },
-            height: { xs: 28 },
-            padding: 0,
-            backgroundColor: "transparent",
-            boxShadow: "none",
-            "&:hover": {
-              backgroundColor: "transparent",
-              boxShadow: "none",
-            },
+            ...theme.botonDeCantidad,
           }}
         >
           <Add
             sx={{
               color:
-                theme.palette.mode === "light"
-                  ? theme.palette.primary.main
-                  : theme.palette.secondary.light,
+                theme.palette.custom.accent,
             }}
           />
         </Button>
@@ -207,18 +188,7 @@ export default function ProductCardDetail({ product }) {
                 variant={
                   varianteSeleccionada === variante ? "filled" : "outlined"
                 }
-                sx={{
-                  ...(varianteSeleccionada === variante && {
-                    backgroundColor:
-                      theme.palette.mode === "light"
-                        ? theme.palette.primary.main
-                        : theme.palette.secondary.light,
-                    color:
-                      theme.palette.mode === "light"
-                        ? theme.palette.primary.contrastText
-                        : theme.palette.warning.contrastText,
-                  }),
-                }}
+                sx={varianteSeleccionada === variante ? theme.chipVarianteElegida : undefined}
               />
             ))}
           </Stack>
@@ -241,8 +211,7 @@ export default function ProductCardDetail({ product }) {
 
           <Box
             sx={{
-              border: "1px solid",
-              borderRadius: 2,
+              ...theme.marcoDeCantidad,
               px: 1.5,
               minHeight: 10,
               display: "flex",
@@ -265,8 +234,7 @@ export default function ProductCardDetail({ product }) {
 
           <Box
             sx={{
-              border: "1px solid",
-              borderRadius: 2,
+              ...theme.marcoDeCantidad,
               px: 1.5,
               minHeight: 10,
               display: "flex",
@@ -285,15 +253,13 @@ export default function ProductCardDetail({ product }) {
 
       <Box sx={{ textAlign: "center", pb: 2 }}>
         <>
-          <Button variant="success" onClick={handleAgregarAlCarrito}>
+          <Button variant="contained" color="success" onClick={handleAgregarAlCarrito}>
             <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
               <Typography variant="button">Agregar al</Typography>
               <Camion
                 size={isXs ? 28 : 38}
                 color={
-                  theme.palette.mode === "light"
-                    ? theme.palette.primary.main
-                    : theme.palette.secondary.light
+                  theme.palette.custom.accent
                 }
               />
             </Box>
@@ -328,7 +294,7 @@ export default function ProductCardDetail({ product }) {
           />
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
-          <Button variant="success" onClick={handleSaveModal} fullWidth>
+          <Button variant="contained" color="success" onClick={handleSaveModal} fullWidth>
             Guardar
           </Button>
         </DialogActions>

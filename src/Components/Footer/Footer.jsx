@@ -6,7 +6,11 @@ import {
   Tooltip,
   useTheme,
 } from "@mui/material";
-import { Instagram, Facebook, Email, Business } from "@mui/icons-material";
+import Instagram from "@mui/icons-material/Instagram";
+import Facebook from "@mui/icons-material/Facebook";
+import Email from "@mui/icons-material/Email";
+import Business from "@mui/icons-material/Business";
+import RecaptchaNotice from "../RecaptchaNotice/RecaptchaNotice";
 
 export default function Footer() {
   const theme = useTheme();
@@ -20,10 +24,9 @@ export default function Footer() {
         // mt: 6,
         pt: 4,
         pb: 1,
-        backgroundColor: theme.palette.background.paper,
-        borderTop: `1px solid ${
-          theme.palette.mode === "light" ? "#5C6B73" : "#A0AEC0"
-        }`,
+        backgroundColor: theme.palette.footer.background,
+        color: theme.palette.footer.text,
+        borderTop: `1px solid ${theme.palette.divider}`,
 
         px: 2,
       }}
@@ -36,37 +39,26 @@ export default function Footer() {
           alignItems: "center",
           gap: 1,
           color:
-            theme.palette.mode === "light"
-              ? theme.palette.primary.light
-              : theme.palette.secondary.light,
+            theme.palette.custom.accent,
         }}
       >
         <Business
           sx={{
-            color:
-              theme.palette.mode === "light"
-                ? theme.palette.primary.light
-                : theme.palette.secondary.light,
+            color: theme.palette.custom.accent,
           }}
         />
         Mi negocio.com
       </Typography>
 
-      <Typography
-        variant="subtitle2"
-        sx={{
-          fontSize: isSmall ? "0.8rem" : "1rem",
-          mt: 0.5,
-        }}
-      >
-        La solución todo en uno para gestionar tu negocio, productos, y clientes.
+      <Typography variant="subtitle1" sx={{ mt: 0.5 }}>
+        La solución todo en uno para gestionar tu negocio, productos y clientes.
       </Typography>
 
       <Box sx={{ mt: 1 }}>
-        <Typography variant="subtitle3">
+        <Typography variant="subtitle2">
           📍 Cra. 68 #74-158, Barranquilla, Colombia.
         </Typography>
-        <Typography variant="subtitle3">
+        <Typography variant="subtitle2">
           🕒 Lunes: 8:00 AM - 6:00 PM | Sábado: 8:00 AM - 2:00 PM
         </Typography>
       </Box>
@@ -85,10 +77,7 @@ export default function Footer() {
             target="_blank"
             rel="noopener"
             sx={{
-              color:
-                theme.palette.mode === "light"
-                  ? theme.palette.primary.light
-                  : theme.palette.secondary.light,
+              color: theme.palette.custom.accent,
             }}
           >
             <Email />
@@ -100,10 +89,7 @@ export default function Footer() {
             target="_blank"
             rel="noopener"
             sx={{
-              color:
-                theme.palette.mode === "light"
-                  ? theme.palette.primary.light
-                  : theme.palette.secondary.light,
+              color: theme.palette.custom.accent,
             }}
           >
             <Instagram />
@@ -115,10 +101,7 @@ export default function Footer() {
             target="_blank"
             rel="noopener"
             sx={{
-              color:
-                theme.palette.mode === "light"
-                  ? theme.palette.primary.light
-                  : theme.palette.secondary.light,
+              color: theme.palette.custom.accent,
             }}
           >
             <Facebook />
@@ -127,22 +110,18 @@ export default function Footer() {
       </Box>
 
       <Typography
+        variant="copyright"
         sx={{
           color:
-            theme.palette.mode === "light"
-              ? theme.palette.primary.light
-              : theme.palette.secondary.light,
+            theme.palette.custom.accent,
           mt: { xs: 0.5, md: 1 },
-          fontSize: {
-            xs: "0.5rem",
-            sm: "0.6rem",
-            md: "0.7rem",
-          },
         }}
       >
         © {new Date().getFullYear()} Mi negocio.com. Todos los derechos
         reservados.
       </Typography>
+
+      <RecaptchaNotice />
     </Box>
   );
 }

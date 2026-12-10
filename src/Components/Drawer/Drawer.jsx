@@ -17,99 +17,84 @@ import {
   ListItemButton,
   ListItemText,
   Divider,
-  Alert,
-  Snackbar,
-  Modal,
+  Button,
 } from "@mui/material";
 import MenuIcon from "@mui/icons-material/Menu";
-import { WhatsApp, LocalPhone } from "@mui/icons-material";
+import WhatsApp from "@mui/icons-material/WhatsApp";
+import LocalPhone from "@mui/icons-material/LocalPhone";
 import CloseIcon from "@mui/icons-material/Close";
-import AccountCircle from "@mui/icons-material/AccountCircle";
 import CardsEquipos from "../../Components/CardsEquipos/CardsEquipos";
+import Footer from "../../Components/Footer/Footer";
 import Search from "../../Components/Search/Search";
 import InstallApp from "../../Components/InstallApp/InstallApp.jsx";
 import ButtonContacto, {
   WhatsAppButton,
 } from "../../Components/ButtonContacto/ButtonContacto";
 import EquipoImageCarousel from "../../Components/EquipoImageCarousel/EquipoImageCarousel.jsx";
-import {
-  fetchEquipos,
-  clearSearchEquipo,
-} from "../../Store/Slices/searchSlice";
+import { clearSearchEquipo } from "../../Store/Slices/searchSlice";
 import { useDispatch } from "react-redux";
-import { Brightness4, Brightness7 } from "@mui/icons-material";
-import { useColorMode } from "../../Theme/ThemeProvider.jsx";
+import Brightness4 from "@mui/icons-material/Brightness4";
+import Brightness7 from "@mui/icons-material/Brightness7";
+import { useColorMode } from "../../Theme/useColorMode";
 import LoadingLogo from "../../Components/LoadingLogo/LoadingLogo.jsx";
-import Login from "../Login/Login";
+import { abrirWhatsapp, TELEFONO_EMPRESA } from "../../Utils/whatsapp";
+import Place from "@mui/icons-material/Place";
+import IconoCarne from "../HeaderUsuario/IconoCarne";
+import { useNavigate } from "react-router-dom";
+import PasosAlquiler from "../ComoAlquilar/PasosAlquiler";
+import MapaBodega from "../MapaBodega/MapaBodega";
+import DondeEstamosDialogo from "../MapaBodega/DondeEstamosDialogo";
 
 export default function MobileDrawerLayout() {
   const dispatch = useDispatch();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
-  const [openAccount, setOpenAccount] = useState(false);
+  // "Dónde estamos" del celular: el mapa en una ventana.
+  const [dondeEstamos, setDondeEstamos] = useState(false);
   const theme = useTheme();
-  const isMobile = useMediaQuery("(max-width:915px)");
-  const equipos = useSelector((state) => state.equipos.equipos);
-  const equipo = useSelector((state) => state.search.results);
-  const loading = useSelector((state) => state.search.loading);
-  const error = useSelector((state) => state.search.error);
-  const hasSearched = useSelector((state) => state.search.hasSearched);
+  const isFullScreen = useMediaQuery("(max-width:915px)");
+  const loading = useSelector((state) => state.equipos.loading);
   const { toggleColorMode } = useColorMode();
   const isSmallScreen = useMediaQuery("(max-width:599px)");
   const isMediumScreen = useMediaQuery(
-    "(min-width:600px) and (max-width:915px)"
+    "(min-width:600px) and (max-width:915px)",
   );
+  // El botón del modo dice a qué modo pasa (2026-11-06): antes decía solo
+  // "Claro" u "Oscuro", y en el celular con un espacio de más.
+  const textoModo = theme.palette.mode === "dark" ? "Modo claro" : "Modo oscuro";
 
-  const [openSnackbar, setOpenSnackbar] = useState(false);
-  const [snackbarMessage, setSnackbarMessage] = useState("");
-  const [snackbarSeverity, setSnackbarSeverity] = useState("info");
-
-  useEffect(() => {
-    if (error) {
-      setSnackbarMessage(
-        "Hubo un problema al realizar la búsqueda. Inténtalo de nuevo."
-      );
-      setSnackbarSeverity("error");
-      setOpenSnackbar(true);
-    } else if (hasSearched && !loading && equipo.length === 0) {
-      setSnackbarMessage("No se encontraron equipos.");
-      setSnackbarSeverity("warning");
-      setOpenSnackbar(true);
-    }
-  }, [error, equipos, loading, hasSearched]);
-
+  // Al salir de la tienda, el buscador vuelve vacío.
   useEffect(() => {
     return () => {
       dispatch(clearSearchEquipo());
     };
   }, [dispatch]);
 
-  const handleSearch = (searchTerm) => {
-    dispatch(fetchEquipos(searchTerm));
-  };
-
-  const handleCloseSnackbar = () => {
-    setOpenSnackbar(false);
-  };
-
-  const handleOpenAccount = () => setOpenAccount(true);
-  const handleCloseAccount = () => setOpenAccount(false);
-
   const toggleDrawer = () => setOpen((prev) => !prev);
 
+  // Los títulos de la columna izquierda del computador: centrados y con los
+  // renglones parejos, para que al angostar no quede una palabra sola
+  // (2026-11-06).
+  // Entre 916 y 1199 la columna mide de 229 a 300: ahí la letra crece con la
+  // pantalla y llega a 1200 con el tamaño de siempre (el del tema), que
+  // cuenta de ahí en adelante. Con la letra fija, en 916 la frase de las
+  // rejas ocupaba seis renglones y dejaba un "Todo" suelto.
+  const sxTextoColumna = (enGrande) => ({
+    letterSpacing: "0.5px",
+    textAlign: "center",
+    textWrap: "balance",
+    // Solo en pantallas medianas: de 1200 en adelante manda el tema.
+    "@media (min-width:900px) and (max-width:1199.95px)": {
+      fontSize: `clamp(${enGrande * 0.8}px, ${(enGrande / 1200) * 100}vw, ${enGrande}px)`,
+    },
+  });
+
   const drawerWidth = "clamp(240px, 50vw, 60vw)";
-
-  let appBarHeight = 64;
-
-  if (isSmallScreen) {
-    appBarHeight = 55;
-  } else if (isMediumScreen) {
-    appBarHeight = 64;
-  }
 
   const drawerContent = (
     <Box
       sx={{
-        height: `calc(100vh - ${appBarHeight}px)`,
+        height: `calc(100vh - ${isSmallScreen ? 56 : 64}px)`,
         display: "flex",
         flexDirection: "column",
         justifyContent: "space-between",
@@ -125,7 +110,7 @@ export default function MobileDrawerLayout() {
         <Box sx={{ width: 48 }} />
 
         <Typography variant="h2" textAlign="center">
-         Mi negocio.com
+          Mi negocio.com
         </Typography>
 
         <IconButton onClick={toggleDrawer}>
@@ -135,8 +120,7 @@ export default function MobileDrawerLayout() {
 
       <Box sx={{ mb: 2 }}>
         <Typography variant="subtitle1" textAlign="center" sx={{ mt: 1 }}>
-          La solución todo en uno para gestionar tu negocio, productos, y
-          clientes.
+          La solución todo en uno para gestionar tu negocio, productos y clientes.
         </Typography>
       </Box>
 
@@ -146,22 +130,30 @@ export default function MobileDrawerLayout() {
           overflowY: "auto",
         }}
       >
+        {/* Los pasos a la vista, como en la columna del computador (pedido
+            del dueño, 2026-11-06). */}
+        <Box sx={{ px: 2, pt: 1, pb: 2 }}>
+          <PasosAlquiler denso />
+        </Box>
+
+        <Divider sx={{ width: "90%", mx: "auto" }} />
+
+        {/* El mismo orden de la columna del computador (pedido del dueño,
+            2026-11-06): los pasos, cotizar, dónde estamos (el mapa), las
+            rejas y el teléfono. */}
         <List>
           <ListItem disablePadding>
             <ListItemButton
-              component="a"
-              href="https://wa.me/+573028446805"
-              target="_blank"
+              onClick={() => abrirWhatsapp(TELEFONO_EMPRESA)}
               sx={{
                 "&:hover": {
-                  backgroundColor:
-                    theme.palette.mode === "dark"
-                      ? "rgba(37, 211, 102, 0.08)"
-                      : "rgba(37, 211, 102, 0.12)",
+                  backgroundColor: theme.palette.custom.whatsapp.hover,
                 },
               }}
             >
-              <ListItemIcon sx={{ color: "#25D366" }}>
+              <ListItemIcon
+                sx={{ color: (theme) => theme.palette.custom.whatsapp.main }}
+              >
                 <WhatsApp />
               </ListItemIcon>
               <ListItemText
@@ -171,22 +163,53 @@ export default function MobileDrawerLayout() {
             </ListItemButton>
           </ListItem>
 
-          <Divider sx={{ width: "80%", mx: "auto" }} />
+          <Divider sx={{ width: "90%", mx: "auto" }} />
 
+          <ListItem disablePadding>
+            <ListItemButton
+              onClick={() => {
+                setOpen(false);
+                setDondeEstamos(true);
+              }}
+            >
+              <ListItemIcon sx={{ color: "custom.accent" }}>
+                <Place />
+              </ListItemIcon>
+              <ListItemText
+                primary="Dónde estamos"
+                primaryTypographyProps={{ variant: "subtitle1" }}
+              />
+            </ListItemButton>
+          </ListItem>
+        </List>
+
+        <Divider sx={{ width: "90%", mx: "auto" }} />
+
+        {/* El resto de la publicidad de la columna del computador (pedido
+            del dueño, 2026-11-06). */}
+        <Typography
+          variant="h4"
+          component="p"
+          sx={{ ...sxTextoColumna(22.9), fontSize: "1.15rem", px: 2, pt: 2, pb: 1 }}
+        >
+          Elaboración De Rejas En Hierro y Aluminio, Todo En Soldadura.
+        </Typography>
+
+        {/* Llamar, al final, como los teléfonos en el computador. */}
+        <List>
           <ListItem disablePadding>
             <ListItemButton
               component="a"
               href="tel:+573028446805"
               sx={{
                 "&:hover": {
-                  backgroundColor:
-                    theme.palette.mode === "dark"
-                      ? "rgba(52, 183, 241, 0.08)"
-                      : "rgba(52, 183, 241, 0.12)",
+                  backgroundColor: theme.palette.custom.call.hover,
                 },
               }}
             >
-              <ListItemIcon sx={{ color: "#34B7F1" }}>
+              <ListItemIcon
+                sx={{ color: (theme) => theme.palette.custom.call.main }}
+              >
                 <LocalPhone />
               </ListItemIcon>
               <ListItemText
@@ -208,32 +231,24 @@ export default function MobileDrawerLayout() {
           <ListItem disablePadding>
             <ListItemButton onClick={toggleColorMode}>
               <ListItemIcon>
-                {theme.palette.mode === "dark" ? (
-                  <Brightness7 sx={{ color: "warning.main" }} />
-                ) : (
-                  <Brightness4 sx={{ color: "primary.main" }} />
-                )}
+                {/* El ÍCONO cambia con el modo (sol / luna); el color lo pone
+                    el tema en MuiListItemIcon. */}
+                {theme.palette.mode === "dark" ? <Brightness7 /> : <Brightness4 />}
               </ListItemIcon>
               <ListItemText
-                primary={theme.palette.mode === "dark" ? " Claro" : "Oscuro"}
+                primary={textoModo}
                 primaryTypographyProps={{ variant: "subtitle1" }}
               />
             </ListItemButton>
           </ListItem>
-
-          <Divider sx={{ width: "80%", mx: "auto" }} />
-
+          {/* La demo: acceso al panel de administración. */}
           <ListItem disablePadding>
-            <ListItemButton onClick={handleOpenAccount}>
+            <ListItemButton onClick={() => navigate("/acceso")}>
               <ListItemIcon>
-                {theme.palette.mode === "dark" ? (
-                  <AccountCircle sx={{ color: "secondary.light" }} />
-                ) : (
-                  <AccountCircle sx={{ color: "primary.light" }} />
-                )}
+                <IconoCarne />
               </ListItemIcon>
               <ListItemText
-                primary="Mi cuenta"
+                primary="Panel de gestión"
                 primaryTypographyProps={{ variant: "subtitle1" }}
               />
             </ListItemButton>
@@ -241,16 +256,9 @@ export default function MobileDrawerLayout() {
         </List>
 
         <Typography
+          variant="copyright"
           sx={{
-            color:
-              theme.palette.mode === "light"
-                ? theme.palette.primary.light
-                : theme.palette.secondary.light,
-            fontSize: {
-              xs: "0.6rem",
-              sm: "0.7rem",
-              md: "0.8rem",
-            },
+            color: theme.palette.custom.accent,
             textAlign: "center",
             display: "block",
           }}
@@ -269,15 +277,16 @@ export default function MobileDrawerLayout() {
       sx={{
         display: "flex",
         flexDirection: "column",
-        pt: isMobile ? 8 : 11,
-        pb: isMobile ? `${appBarHeight}px` : 0,
-        // border: "2px solid red",
+        pt: isFullScreen ? { xs: 7, sm: 8 } : { md: 8, lg: 9 },
+        pb: isFullScreen ? { xs: 7, sm: 8 } : 0,
+        height: isFullScreen ? "auto" : "100vh",
+        overflow: isFullScreen ? "visible" : "hidden",
       }}
     >
       <CssBaseline />
 
       {/* AppBar (solo visible en móvil) */}
-      {isMobile && (
+      {isFullScreen && (
         <AppBar
           position="fixed"
           elevation={0}
@@ -293,22 +302,18 @@ export default function MobileDrawerLayout() {
               },
             }}
           >
-            <IconButton edge="start" onClick={toggleDrawer}>
-              {theme.palette.mode === "light" ? (
-                <MenuIcon sx={{ color: "secondary.main" }} />
-              ) : (
-                <MenuIcon sx={{ color: "secondary.light" }} />
-              )}
+            <IconButton edge="start" onClick={toggleDrawer} sx={{ color: "custom.accent" }}>
+              <MenuIcon />
             </IconButton>
             <Box sx={{ flexGrow: 1 }}>
-              <Search onSearch={handleSearch} LabelOff={false} />
+              <Search LabelOff={false} />
             </Box>
           </Toolbar>
         </AppBar>
       )}
 
       {/* Drawer solo para móviles */}
-      {isMobile && (
+      {isFullScreen && (
         <Drawer
           open={open}
           onClose={toggleDrawer}
@@ -326,13 +331,26 @@ export default function MobileDrawerLayout() {
       )}
 
       {/* Contenido principal */}
-      <Grid container>
+      <Grid
+        container
+        sx={{
+          height: isFullScreen ? "auto" : "100%",
+        }}
+      >
         <Grid
           item
           md={3}
           sx={{
-            // border: "2px solid #000",
-            display: isMobile ? "none" : "block",
+            display: isFullScreen ? "none" : "block",
+            height: "100%",
+            overflowY: "auto",
+            borderRight: "1px solid",
+            borderColor: "divider",
+            "&::-webkit-scrollbar": {
+              display: "none",
+            },
+            scrollbarWidth: "none",
+            msOverflowStyle: "none",
           }}
         >
           <Box
@@ -345,7 +363,7 @@ export default function MobileDrawerLayout() {
           >
             <Box sx={{ p: 1 }}>
               <Box sx={{ pt: 2, pb: 4 }}>
-                <Search onSearch={handleSearch} />
+                <Search />
               </Box>
 
               <InstallApp />
@@ -356,15 +374,22 @@ export default function MobileDrawerLayout() {
 
               <Box
                 sx={{
-                  alignItems: "center",
+                  display: "flex",
+                  justifyContent: "center",
                   p: 2,
-                  pb: 6,
+                  pb: 3,
                 }}
               >
-                <Typography variant="subtitle1">
-                  La solución todo en uno para gestionar tu negocio, productos,
-                  y clientes.
+                <Typography variant="h3" sx={{ letterSpacing: "0.5px" }}>
+                  La solución todo en uno para gestionar tu negocio, productos y clientes.
                 </Typography>
+              </Box>
+
+              {/* Los pasos a la vista, entre el título y el botón (pedido del
+                  dueño, 2026-11-06): qué hacemos, cómo funciona y el botón
+                  para empezar. En el celular van en "¿Cómo alquilar?". */}
+              <Box sx={{ px: 2, pb: 5 }}>
+                <PasosAlquiler denso />
               </Box>
 
               <Box
@@ -372,43 +397,31 @@ export default function MobileDrawerLayout() {
                   pb: 8,
                 }}
               >
-                <ButtonContacto />
-              </Box>
-
-              <Box
-                sx={{
-                  width: "100%",
-                  height: 400,
-                  overflow: "hidden",
-                  display: "flex",
-                  justifyContent: "center",
-                  pb: 4,
-                }}
-              >
-                <iframe
-                  src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d692.3287768407203!2d-74.79564608597019!3d11.008355068301533!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x8ef42d9a57389ed3%3A0x55833121217e52bf!2sCra.%2068%20%2374-158%2C%20Nte.%20Centro%20Historico%2C%20Barranquilla%2C%20Atl%C3%A1ntico!5e0!3m2!1ses-419!2sco!4v1753979151953!5m2!1ses-419!2sco"
-                  style={{
-                    border: 0,
-                    width: "100%",
-                    height: "100%",
+                {/* En pantallas medianas, el ancho de su texto: con 180 fijos
+                    "Cotiza con nosotros" (203) quedaba pegado al borde
+                    (2026-11-06). */}
+                <ButtonContacto
+                  width={{
+                    md: "auto",
+                    lg: 250,
                   }}
-                  allowFullScreen=""
-                  loading="lazy"
-                  referrerPolicy="no-referrer-when-downgrade"
                 />
               </Box>
 
+              <Box sx={{ pb: 4 }}>
+                <MapaBodega alto={400} />
+              </Box>
+
               <Box
                 sx={{
-                  alignItems: "center",
+                  display: "flex",
+                  justifyContent: "center",
                   p: 2,
-                  pb: 4,
+                  pb: 6,
                 }}
               >
-                <Typography variant="subtitle1">
-                  Plataforma web completa para gestionar productos,
-                  cotizaciones, cuentas de cobro y usuarios. Ideal para negocios
-                  de alquiler, venta o servicios.
+                <Typography variant="h4" sx={sxTextoColumna(22.9)}>
+                  Elaboración De Rejas En Hierro y Aluminio, Todo En Soldadura.
                 </Typography>
               </Box>
 
@@ -418,7 +431,7 @@ export default function MobileDrawerLayout() {
                   pl: 2,
                 }}
               >
-                <Typography variant="subtitle1">
+                <Typography variant="subtitle1" sx={{ textWrap: "balance" }}>
                   Llámanos para más información
                 </Typography>
               </Box>
@@ -426,77 +439,113 @@ export default function MobileDrawerLayout() {
               <Box
                 sx={{
                   display: "flex",
+                  // Centrado: con los números uno debajo del otro, el ícono
+                  // queda a la altura de los dos (pedido del dueño, 2026-11-06).
                   alignItems: "center",
                   gap: 1,
                   p: 2,
                   pb: 6,
                 }}
               >
-                <LocalPhone />
-                <Typography variant="body1">+57 302 844 6805</Typography>
+                <LocalPhone
+                  sx={{
+                    color:
+                      theme.palette.custom.accent,
+                  }}
+                />
+                <Typography variant="body1">
+                  +57 302 844 6805
+                </Typography>
               </Box>
             </Box>
 
             <Box
               sx={{
-                p: 2,
+                display: "flex",
                 flexDirection: "column",
-                justifyContent: "flex-end",
+                alignItems: "flex-start",
+                gap: 1,
+                p: 2,
                 boxSizing: "border-box",
-                borderTop: "1px solid",
-                borderColor: "divider",
+                position: "relative",
+                "&::before": {
+                  content: '""',
+                  position: "absolute",
+                  top: 0,
+                  left: "50%",
+                  transform: "translateX(-50%)",
+                  width: "95%",
+                  borderTop: "1px solid",
+                  borderColor: "divider",
+                },
               }}
             >
-              <IconButton onClick={toggleColorMode} disableRipple>
-                {theme.palette.mode === "dark" ? (
-                  <Brightness7 sx={{ color: "warning.main", mr: 2 }} />
-                ) : (
-                  <Brightness4 sx={{ color: "primary.main", mr: 2 }} />
-                )}
-                <Typography variant="subtitle1">
-                  {theme.palette.mode === "dark" ? "Claro" : "Oscuro"}
-                </Typography>
-              </IconButton>
-
-              <Box sx={{ my: 2 }}></Box>
-
-              <IconButton onClick={handleOpenAccount} disableRipple>
-                {theme.palette.mode === "dark" ? (
-                  <AccountCircle sx={{ color: "secondary.light", mr: 2 }} />
-                ) : (
-                  <AccountCircle sx={{ color: "primary.main", mr: 2 }} />
-                )}
-                <Typography variant="subtitle1">Mi cuenta</Typography>
-              </IconButton>
-
-              <Typography
+              {/* Un botón de texto con su ícono (2026-11-06): antes era un
+                  botón redondo de ícono con el texto metido adentro. El
+                  ícono cambia con el modo (sol / luna), el color no. */}
+              <Button
+                onClick={toggleColorMode}
+                startIcon={theme.palette.mode === "dark" ? <Brightness7 /> : <Brightness4 />}
                 sx={{
-                  fontSize: {
-                    md: "0.675rem",
-                  },
-                  p: 2,
-                  textAlign: "center",
-                  display: "block",
+                  px: 1,
+                  color: "text.primary",
+                  textTransform: "none",
+                  typography: "subtitle1",
+                  "& .MuiButton-startIcon": { color: "custom.accent", mr: 1.5 },
                 }}
               >
-                © {new Date().getFullYear()} Mi negocio.com. Todos los derechos
-                reservados.
-              </Typography>
+                {textoModo}
+              </Button>
+              {/* La demo: acceso al panel de administración. */}
+              <Button
+                onClick={() => navigate("/acceso")}
+                startIcon={<IconoCarne />}
+                sx={{
+                  px: 1,
+                  color: "text.primary",
+                  textTransform: "none",
+                  typography: "subtitle1",
+                  "& .MuiButton-startIcon": { color: "custom.accent", mr: 1.5 },
+                }}
+              >
+                Panel de gestión
+              </Button>
             </Box>
+
+            <Typography
+              variant="copyright"
+              sx={{
+                width: "100%",
+                color:
+                  theme.palette.custom.accent,
+                // Sin aire propio arriba (2026-11-06): con él, el botón del
+                // modo quedaba a 16 de la raya y a 32 del ©. Así queda
+                // centrado entre los dos.
+                pt: 0,
+                display: "block",
+                textAlign: "center",
+              }}
+            >
+              © {new Date().getFullYear()} Mi negocio.com. Todos los
+              derechos reservados.
+            </Typography>
           </Box>
         </Grid>
 
         <Box
+          // sx={{
+          //   flex: 1,
+          // }}
           sx={{
             flex: 1,
-            //  border: "2px solid red"
+            height: isFullScreen ? "auto" : "100%",
+            overflowY: isFullScreen ? "visible" : "auto",
           }}
         >
-          {isMobile && (
+          {isFullScreen && (
             <Box
               sx={
                 {
-                  // border: "2px solid red",
                 }
               }
             >
@@ -508,37 +557,22 @@ export default function MobileDrawerLayout() {
             </Box>
           )}
 
-          {loading ? <LoadingLogo /> : <CardsEquipos />}
+          {loading ? (
+            <LoadingLogo text="Cargando Equipos..." />
+          ) : (
+            <CardsEquipos />
+          )}
+
+          {/* Va acá adentro, después de las tarjetas, porque esta columna es
+              la que tiene el scroll: puesto afuera quedaría fijo tapando la
+              lista. Mismo lugar que en el listado del kiosco. */}
+          <Box component="footer" sx={{ width: "100%", mt: 2 }}>
+            <Footer />
+          </Box>
         </Box>
 
-        <Modal open={openAccount} onClose={handleCloseAccount}>
-          <div
-            style={{
-              bgcolor: "background.default",
-              position: "absolute",
-              top: "50%",
-              left: "50%",
-              transform: "translate(-50%, -50%)",
-              padding: "0px",
-              borderRadius: "8px",
-              maxWidth: "400px",
-              width: "90%",
-            }}
-          >
-            <Login onClose={handleCloseAccount} />
-          </div>
-        </Modal>
+        <DondeEstamosDialogo open={dondeEstamos} onClose={() => setDondeEstamos(false)} />
 
-        <Snackbar
-          open={openSnackbar}
-          autoHideDuration={4000}
-          onClose={handleCloseSnackbar}
-          anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-        >
-          <Alert onClose={handleCloseSnackbar} severity={snackbarSeverity}>
-            {snackbarMessage}
-          </Alert>
-        </Snackbar>
       </Grid>
     </Box>
   );

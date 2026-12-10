@@ -1,10 +1,4 @@
-import {
-  Typography,
-  Box,
-  Divider,
-  useTheme,
-  useMediaQuery,
-} from "@mui/material";
+import { Typography, Box, Divider, useMediaQuery } from "@mui/material";
 import { useState, useEffect } from "react";
 import { useParams } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
@@ -20,7 +14,6 @@ import AppSnackbar from "../../Components/AppSnackbar/AppSnackbar";
 export default function Detail() {
   const { id } = useParams();
   const dispatch = useDispatch();
-  const theme = useTheme();
   const [isGalleryFullscreen, setIsGalleryFullscreen] = useState(false);
   const isFullScreen = useMediaQuery("(max-width:915px)");
   const isMobile = useMediaQuery("(max-width:1024px)");
@@ -56,7 +49,6 @@ export default function Detail() {
         pb: isFullScreen ? { xs: 7, sm: 8 } : 0,
         overflow: { xs: "visible", lg: "hidden" },
         boxSizing: "border-box",
-        // border: "2px solid red ",
       }}
     >
       <Box
@@ -66,7 +58,6 @@ export default function Detail() {
           display: "flex",
           flexDirection: { xs: "column", lg: "row" },
           overflow: { xs: "visible", lg: "hidden" },
-          // border: "2px solid red",
         }}
       >
         <Box
@@ -77,13 +68,15 @@ export default function Detail() {
             display: "flex",
             justifyContent: "center",
             overflow: { xs: "visible", lg: "hidden" },
-            // border: "2px solid red",
           }}
         >
           <Box sx={{ width: "100%" }}>
             <DetailGallery
               isFullscreen={isGalleryFullscreen}
               setIsFullscreen={setIsGalleryFullscreen}
+              // Flechas en las miniaturas si no entran todas, y las de la foto
+              // grande solo al tocarla (ver DetailGallery).
+              deLaTienda
             />
           </Box>
         </Box>
@@ -98,7 +91,6 @@ export default function Detail() {
             flexDirection: "column",
             justifyContent: "flex-start",
             p: 2,
-            // border: "2px solid red",
           }}
         >
           <Typography
@@ -135,24 +127,14 @@ export default function Detail() {
           <ProductCardDetail product={equipo} />
 
           <Box sx={{ textAlign: "center", pb: 4 }}>
-            <ButtonContacto
-              width={250}
-              fontSize={{
-                md: "1rem",
-              }}
-            />
+            <ButtonContacto width={250} />
           </Box>
 
           <Typography
+            variant="h5"
             sx={{
-              fontSize: "1.2rem",
-              fontWeight: "bold",
               display: "block",
               textAlign: "center",
-              color:
-                theme.palette.mode === "light"
-                  ? theme.palette.primary.main
-                  : theme.palette.secondary.light,
             }}
           >
             Contáctenos para consultar disponibilidad, tiempos de alquiler,

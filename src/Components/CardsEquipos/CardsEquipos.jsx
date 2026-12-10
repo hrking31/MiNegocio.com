@@ -1,12 +1,14 @@
 import { useSelector } from "react-redux";
-import { Grid, Box } from "@mui/material";
+import { Grid, Box, Typography } from "@mui/material";
 import CardEquipos from "../CardEquipos/CardEquipos.jsx";
 import LoadingLogo from "../LoadingLogo/LoadingLogo.jsx";
+import { buscarEnCatalogo, miniaturaDe } from "../CatalogoEquipos/catalogoEquipos";
 
 export default function CardsEquipos() {
   const { equipos, loading } = useSelector((state) => state.equipos);
-  const equipo = useSelector((state) => state.search.results);
-  const equiposToDisplay = equipo && equipo.length > 0 ? equipo : equipos;
+  // Lo escrito en el buscador filtra el catálogo en memoria (ver Search).
+  const termino = useSelector((state) => state.search.termino);
+  const equiposToDisplay = buscarEnCatalogo(equipos, termino);
 
   return (
     <Box
@@ -14,7 +16,6 @@ export default function CardsEquipos() {
         minHeight: "100vh",
         p: { xs: 1, sm: 2 },
         mt: 1,
-        // border: "2px solid red",
       }}
     >
       
@@ -26,7 +27,7 @@ export default function CardsEquipos() {
           equiposToDisplay.map((equipo, index) => {
             const imageUrl =
               equipo.images && equipo.images.length > 0
-                ? equipo.images[0].url
+                ? miniaturaDe(equipo.images[0])
                 : "default-image-url.jpg";
 
             return (
@@ -35,6 +36,13 @@ export default function CardsEquipos() {
               </Grid>
             );
           })
+        )}
+        {!loading && termino.trim() && equiposToDisplay.length === 0 && (
+          <Grid item xs={12}>
+            <Typography color="text.secondary" sx={{ textAlign: "center", py: 4 }}>
+              Ningún equipo coincide con &quot;{termino.trim()}&quot;.
+            </Typography>
+          </Grid>
         )}
       </Grid>
     </Box>

@@ -1,10 +1,11 @@
-import { Box, Typography, useTheme, IconButton } from "@mui/material";
+import { Box, Button, Typography, useTheme, IconButton } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
+import InstallMobileIcon from "@mui/icons-material/InstallMobile";
 import { forwardRef } from "react";
 import PropTypes from "prop-types";
 
 const AnimatedBox = forwardRef(function AnimatedBox(
-  { isExpanded, isDarkMode, handleInstall, handleClose, hasMounted, showLoop },
+  { isExpanded, handleInstall, handleClose, hasMounted, showLoop },
   ref
 ) {
   const theme = useTheme();
@@ -14,9 +15,10 @@ const AnimatedBox = forwardRef(function AnimatedBox(
     top: "15%",
     right: 0,
     zIndex: 1500,
-    bgcolor: isDarkMode
-      ? theme.palette.primary.main
-      : theme.palette.secondary.main,
+    // El acento del tema: azul de día, amarillo de noche. El texto y la cruz
+    // van con "onAccent", que es el color pensado para ir encima.
+    bgcolor: theme.palette.custom.accent,
+    color: theme.palette.custom.onAccent,
     width: isExpanded ? { xs: 280, sm: 360 } : 35,
     height: isExpanded ? "auto" : 48,
     borderTopLeftRadius: 24,
@@ -78,22 +80,55 @@ const AnimatedBox = forwardRef(function AnimatedBox(
               position: "absolute",
               top: 4,
               right: 4,
-              color: isDarkMode ? "#fff" : "#000",
+              color: "custom.onAccent",
             }}
           >
             <CloseIcon />
           </IconButton>
           
-          <Typography
-            variant="h5"
+          <Box
             sx={{
-              textAlign: "center",
-               p: 2,
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: 1.5,
+              p: 2,
+              width: "100%",
             }}
           >
-            ¡Lleva la experiencia a otro nivel! Instala nuestra app ahora y
-            disfruta al instante en tu dispositivo.
-          </Typography>
+            <Typography
+              variant="h5"
+              sx={{
+                textAlign: "center",
+                // El h5 del tema sale con el color del acento, que es justo el
+                // fondo de este cartel: quedaría del mismo color que la caja.
+                color: "custom.onAccent",
+              }}
+            >
+              ¡Lleva la experiencia a otro nivel! Instala nuestra app ahora y
+              disfruta al instante en tu dispositivo.
+            </Typography>
+
+            {/* El botón dice qué hay que hacer. Antes había que volver a tocar
+                el cartel entero, sin nada que lo indicara. Corta la
+                propagación porque el clic del cartel llama a lo mismo, y sin
+                esto se dispararía dos veces. */}
+            <Button
+              startIcon={<InstallMobileIcon />}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleInstall();
+              }}
+              sx={(theme) => ({
+                fontWeight: 700,
+                px: 3,
+                py: 1,
+                ...theme.botonInvertido,
+              })}
+            >
+              Instalar app
+            </Button>
+          </Box>
         </>
       ) : (
         <Box sx={{ width: "100%", textAlign: "center", fontSize: 24, p: 0.5 }}>
@@ -106,7 +141,6 @@ const AnimatedBox = forwardRef(function AnimatedBox(
 
 AnimatedBox.propTypes = {
   isExpanded: PropTypes.bool.isRequired,
-  isDarkMode: PropTypes.bool.isRequired,
   handleInstall: PropTypes.func.isRequired,
   handleClose: PropTypes.func.isRequired,
   hasMounted: PropTypes.bool.isRequired,

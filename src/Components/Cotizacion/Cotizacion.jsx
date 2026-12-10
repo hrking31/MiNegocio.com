@@ -1,6 +1,11 @@
+import PropTypes from "prop-types";
 import {
   Box,
   Button,
+  ButtonBase,
+  Chip,
+  Paper,
+  Stack,
   TextField,
   Typography,
   Grid,
@@ -14,6 +19,9 @@ import {
   FormControlLabel,
   useTheme,
 } from "@mui/material";
+import ConstructionIcon from "@mui/icons-material/Construction";
+import AddCircleOutlineIcon from "@mui/icons-material/AddCircleOutline";
+import { TituloSeccion } from "../PanelLista/ResumenLista";
 import {
   setFormCotizacion,
   setItems,
@@ -25,12 +33,40 @@ import {
 } from "../../Store/Slices/cotizacionSlice";
 import { useSelector, useDispatch } from "react-redux";
 import { departamentosYMunicipios } from "../RolesPermisos/departamentosYMunicipios";
+import { formatearMoneda } from "../../Utils/formato";
+import { medidasPrimerRenglon } from "../../Utils/pantalla";
+import { renglonDePizarra } from "../ClienteDetalle/recuadrosCuenta";
+import resumenCotizacion from "./resumenCotizacion";
 
-export default function Cotizacion() {
+// LAS FORMAS DEL FORMULARIO, las mismas de la cuenta de cobro (pedido del
+// dueño, 2026-11-05; ver useFormaConHoja en Utils/pantalla):
+// - `forma="ladoALado"`: al lado de la hoja, desde 1462 de ancho. Ocupa todo el
+//   alto de su columna: los datos de a tres, los ítems de corrido, el botón de
+//   agregar estirado hasta las pizarras y las pizarras abajo. Cuando no cabe,
+//   se desplaza la columna entera.
+// - `forma="dePie"`: el iPad de pie. Las piezas van sueltas en la grilla de la
+//   pantalla: los datos a la izquierda, los ítems a la derecha con su propio
+//   desplazamiento, las dos pizarras debajo y la hoja abajo de todo.
+export default function Cotizacion({ forma = "normal" }) {
   const dispatch = useDispatch();
   const theme = useTheme();
   const formValues = useSelector((state) => state.cotizacion.value);
-  const { items, subtotal, ivaNumero, total } = formValues;
+  const { items } = formValues;
+
+  const ladoALado = forma === "ladoALado";
+  const dePie = forma === "dePie";
+  // Lado a lado o de pie, el formulario llena el alto de su espacio y el botón
+  // de agregar se estira hasta abajo si sobra alto.
+  const llenaElAlto = ladoALado || dePie;
+  // El ancho de los campos de a dos, que lado a lado van de a tres.
+  const deATres = ladoALado ? 4 : 6;
+  // Persona, Empresa, IVA y la fecha, igual que en la cuenta de cobro: ver
+  // medidasPrimerRenglon.
+  const renglon1 = medidasPrimerRenglon({ ladoALado, dePie });
+
+  // Las cifras de la cotización salen de un solo lugar, el mismo que leen la
+  // hoja y el PDF. El total incluye el depósito.
+  const resumen = resumenCotizacion(formValues);
 
   const handlerInputChange = (event) => {
     const { name, value } = event.target;
@@ -69,42 +105,26 @@ export default function Cotizacion() {
   const updateItem = (index, field, value) => {
     const updatedItems = [...items];
     const updatedItem = { ...updatedItems[index], [field]: value };
-    updatedItem.subtotal =
-      updatedItem.quantity * updatedItem.price * updatedItem.day;
-    updatedItem.subtotal = updatedItem.subtotal.toLocaleString("es-CO", {
-      style: "currency",
-      currency: "COP",
-    });
+    updatedItem.subtotal = formatearMoneda(
+      updatedItem.quantity * updatedItem.price * updatedItem.day,
+    );
     updatedItems[index] = updatedItem;
     dispatch(setItems(updatedItems));
     calculateTotalFrom(updatedItems);
   };
 
+  // Guarda las cifras ya calculadas para la lista de cotizaciones, que muestra
+  // el total sin volver a sumar. Es el mismo de la pizarra: con el depósito.
   const calculateTotalFrom = (updatedItems, currentFormValues = formValues) => {
-    const subtotalNumero = updatedItems.reduce(
-      (total, item) => total + item.quantity * item.price * item.day,
-      0,
-    );
-    const subtotalFormatted = subtotalNumero.toLocaleString("es-CO", {
-      style: "currency",
-      currency: "COP",
+    const { subtotal, iva, total } = resumenCotizacion({
+      ...currentFormValues,
+      items: updatedItems,
     });
-    dispatch(setSubtotalNumero(subtotalNumero));
-    dispatch(setSubtotal(subtotalFormatted));
-    const transporte = Number(currentFormValues.valorTransporte) || 0;
-    const deposito = currentFormValues.deposito
-      ? Number(currentFormValues.valorDeposito) || 0
-      : 0;
-    const ivaNumero = currentFormValues.iva ? subtotalNumero * 0.19 : 0;
-    dispatch(setIvaNumero(ivaNumero));
-    const totalNumero = subtotalNumero + transporte + deposito + ivaNumero;
-    const totalFormatted = totalNumero.toLocaleString("es-CO", {
-      style: "currency",
-      currency: "COP",
-    });
-
-    dispatch(setTotalNumero(totalNumero));
-    dispatch(setTotal(totalFormatted));
+    dispatch(setSubtotalNumero(subtotal));
+    dispatch(setSubtotal(formatearMoneda(subtotal)));
+    dispatch(setIvaNumero(iva));
+    dispatch(setTotalNumero(total));
+    dispatch(setTotal(formatearMoneda(total)));
   };
 
   const addNewItem = () => {
@@ -127,13 +147,47 @@ export default function Cotizacion() {
 
   const formatTelefono = (telefono) => telefono.replace(/\D/g, "").substring(0, 15);
 
+  // LA PIZARRA debajo de los ítems, a todo el ancho del formulario. De pie va
+  // suelta en la grilla de la pantalla, debajo de los datos; los ítems siguen
+  // a su derecha hasta abajo (ver VistaCotizacion).
+  const sxPizarra = dePie
+    ? { gridArea: "pizarra", minWidth: 0 }
+    : { flexShrink: 0, mt: 2 };
+
   return (
-    <Box mx="auto" display="flex" flexDirection="column">
-      <Box component="form">
-        <Grid container spacing={2} sx={{ mt: { xs: 0, md: 0 } }}>
-          <Grid item xs={12} sm={6}>
-            <FormControl fullWidth>
-              <Box display="flex" width="100%">
+    // Aire a los costados del formulario y de los recuadros de cada ítem.
+    <Box
+      mx="auto"
+      sx={{
+        display: dePie ? "contents" : "flex",
+        flexDirection: "column",
+        px: 2,
+        ...(ladoALado && { width: "100%", minHeight: 0 }),
+      }}
+    >
+      <Box
+        component="form"
+        sx={
+          ladoALado
+            ? { flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflowY: "auto" }
+            : dePie
+              ? { display: "contents" }
+              : undefined
+        }
+      >
+        <Grid
+          container
+          spacing={2}
+          // El margen va siempre: sin él la cuadrícula sube 16 px (su margen
+          // negativo de fábrica) y el rótulo de la fecha quedaba tapado.
+          sx={{ flexShrink: 0, mt: llenaElAlto ? 1 : 0, ...(dePie && { gridArea: "datos" }) }}
+        >
+          {/* Persona / Empresa y el IVA al lado, como en la cuenta de cobro:
+              las decisiones de una sola vez del documento (pedido del dueño,
+              2026-11-05). */}
+          <Grid item xs={12} sm={renglon1.smOpciones}>
+            <Box display="flex" alignItems="center" width="100%">
+              <FormControl sx={renglon1.sxGrupo}>
                 <RadioGroup
                   row
                   name="tipo"
@@ -153,34 +207,48 @@ export default function Cotizacion() {
                 >
                   <FormControlLabel
                     value="persona"
-                    control={<Radio />}
+                    control={<Radio {...renglon1.casilla} />}
                     label="Persona"
-                    sx={{
-                      flex: 1,
-                      alignItems: "center",
-                    }}
+                    sx={renglon1.sxOpcion}
                   />
 
                   <FormControlLabel
                     value="empresa"
-                    control={<Radio />}
+                    control={<Radio {...renglon1.casilla} />}
                     label="Empresa"
-                    sx={{
-                      flex: 1,
-                      alignItems: "center",
-                    }}
+                    sx={renglon1.sxOpcion}
                   />
                 </RadioGroup>
-              </Box>
-            </FormControl>
+              </FormControl>
+
+              <FormControlLabel
+                label="IVA"
+                sx={renglon1.sxIva}
+                control={
+                  <Checkbox
+                    {...renglon1.casilla}
+                    checked={formValues.iva}
+                    onChange={(e) => {
+                      handlerInputChange({
+                        target: {
+                          name: "iva",
+                          value: e.target.checked,
+                        },
+                      });
+                    }}
+                  />
+                }
+              />
+            </Box>
           </Grid>
 
-          <Grid item xs={12} sm={6}>
+          <Grid item xs={12} sm={renglon1.smFecha}>
             <TextField
               fullWidth
               type="date"
               name="fecha"
               label="Fecha"
+              sx={renglon1.sxFecha}
               value={formValues.fecha}
               onChange={handlerInputChange}
               InputLabelProps={{
@@ -188,13 +256,17 @@ export default function Cotizacion() {
               }}
               InputProps={{
                 sx: {
-                  color: theme.palette.mode === "light" ? "#1A1A1A" : "#A0AEC0",
+                  color: theme.palette.text.primary,
                 },
               }}
             />
           </Grid>
 
-          <Grid item xs={6} sm={6}>
+          {/* Lado a lado y de pie, ese primer renglón es solo de esos cuatro: sin
+              este corte, en una pantalla ancha la cédula se subía también. */}
+          {llenaElAlto && <Box sx={{ flexBasis: "100%", height: 0 }} />}
+
+          <Grid item xs={6} sm={deATres}>
             <TextField
               fullWidth
               type="text"
@@ -205,7 +277,7 @@ export default function Cotizacion() {
             />
           </Grid>
 
-          <Grid item xs={6} sm={6}>
+          <Grid item xs={6} sm={deATres}>
             <TextField
               fullWidth
               type="text"
@@ -215,7 +287,7 @@ export default function Cotizacion() {
               onChange={handlerInputChange}
             />
           </Grid>
-          <Grid item xs={12} sm={6}>
+          <Grid item xs={12} sm={deATres}>
             <TextField
               fullWidth
               type="text"
@@ -225,7 +297,7 @@ export default function Cotizacion() {
               onChange={handlerInputChange}
             />
           </Grid>
-          <Grid item xs={12} sm={6}>
+          <Grid item xs={12} sm={deATres}>
             <TextField
               fullWidth
               type="text"
@@ -236,7 +308,7 @@ export default function Cotizacion() {
             />
           </Grid>
 
-          <Grid item xs={12} sm={6}>
+          <Grid item xs={12} sm={deATres}>
             <TextField
               fullWidth
               type="text"
@@ -247,7 +319,7 @@ export default function Cotizacion() {
             />
           </Grid>
 
-          <Grid item xs={12} sm={6}>
+          <Grid item xs={12} sm={deATres}>
             <TextField
               fullWidth
               type="text"
@@ -258,7 +330,7 @@ export default function Cotizacion() {
             />
           </Grid>
 
-          <Grid item xs={12} sm={6}>
+          <Grid item xs={12} sm={deATres}>
             <TextField
               select
               id="departamento-select"
@@ -278,7 +350,7 @@ export default function Cotizacion() {
             </TextField>
           </Grid>
 
-          <Grid item xs={12} sm={6}>
+          <Grid item xs={12} sm={deATres}>
             <TextField
               select
               id="municipio-select"
@@ -304,7 +376,7 @@ export default function Cotizacion() {
             </TextField>
           </Grid>
 
-          <Grid item xs={12} sm={6}>
+          <Grid item xs={12} sm={deATres}>
             <FormControl fullWidth>
               <InputLabel id="transporte-label" htmlFor="transporte-input">
                 Transporte
@@ -326,7 +398,7 @@ export default function Cotizacion() {
             </FormControl>
           </Grid>
 
-          <Grid item xs={12} sm={6}>
+          <Grid item xs={12} sm={deATres}>
             <TextField
               fullWidth
               type="text"
@@ -351,49 +423,30 @@ export default function Cotizacion() {
             />
           </Grid>
 
-          <Grid item xs={12} sm={6}>
-            <Box display="flex" alignItems="center" width="100%">
-              <Box flex={1}>
-                <FormControlLabel
-                  label="IVA"
-                  control={
-                    <Checkbox
-                      checked={formValues.iva}
-                      onChange={(e) => {
-                        handlerInputChange({
-                          target: {
-                            name: "iva",
-                            value: e.target.checked,
-                          },
-                        });
-                      }}
-                    />
-                  }
-                />
-              </Box>
-
-              <Box flex={1}>
-                <FormControlLabel
-                  label="Depósito"
-                  control={
-                    <Checkbox
-                      checked={formValues.deposito}
-                      onChange={(e) => {
-                        handlerInputChange({
-                          target: {
-                            name: "deposito",
-                            value: e.target.checked,
-                          },
-                        });
-                      }}
-                    />
-                  }
-                />
-              </Box>
+          {/* El IVA subió al primer renglón: el depósito queda solo, a la
+              izquierda de su espacio, al lado de su valor. */}
+          <Grid item xs={12} sm={deATres}>
+            <Box display="flex" alignItems="center" height="100%">
+              <FormControlLabel
+                label="Depósito"
+                control={
+                  <Checkbox
+                    checked={formValues.deposito}
+                    onChange={(e) => {
+                      handlerInputChange({
+                        target: {
+                          name: "deposito",
+                          value: e.target.checked,
+                        },
+                      });
+                    }}
+                  />
+                }
+              />
             </Box>
           </Grid>
 
-          <Grid item xs={12} sm={6}>
+          <Grid item xs={12} sm={deATres}>
             <TextField
               fullWidth
               type="text"
@@ -419,183 +472,210 @@ export default function Cotizacion() {
           </Grid>
         </Grid>
 
-        {items.map((item, index) => (
+        {/* LOS ÍTEMS Y EL BOTÓN DE AGREGAR, juntos. Si sobra alto, el botón
+            se estira hasta abajo (pedido del dueño, 2026-11-05):
+            - Lado a lado, debajo de los datos y sin desplazamiento propio:
+              crecen de corrido y se desplaza la columna entera del formulario.
+            - De pie, a la derecha de los datos y con su propio desplazamiento.
+              No mandan en el alto del renglón: lo pone el formulario de la
+              izquierda. */}
+        <Box
+          sx={{
+            display: "flex",
+            flexDirection: "column",
+            gap: 2,
+            ...(ladoALado && { flex: "1 0 auto" }),
+            ...(dePie && { gridArea: "items", minHeight: 0, contain: "size", overflow: "hidden" }),
+          }}
+        >
           <Box
-            key={index}
-            display="flex"
-            justifyContent="center"
-            sx={{
-              mt: 2,
-              pb: 1,
-              pt: 1,
-              px: 1,
-              boxShadow: "0 0 20px rgba(102, 155, 188, 0.4)",
-              borderRadius: 0.5,
-            }}
+            sx={
+              dePie ? { flex: "0 1 auto", minHeight: 0, overflowY: "auto" } : undefined
+            }
           >
-            <Grid container spacing={1} key={index}>
-              <Grid item xs={12}>
-                <TextField
-                  fullWidth
-                  multiline
-                  type="text"
-                  rows={2}
-                  label="Descripción"
-                  value={item.description}
-                  onChange={(e) =>
-                    updateItem(index, "description", e.target.value)
-                  }
-                />
-              </Grid>
-
-              <Grid item xs={4}>
-                <TextField
-                  fullWidth
-                  type="number"
-                  label="Cantidad"
-                  value={item.quantity !== 0 ? item.quantity : ""}
-                  onChange={(e) =>
-                    updateItem(index, "quantity", e.target.value)
-                  }
-                />
-              </Grid>
-
-              <Grid item xs={4}>
-                <TextField
-                  fullWidth
-                  type="number"
-                  label="Dias"
-                  value={item.day !== 0 ? item.day : ""}
-                  onChange={(e) => updateItem(index, "day", e.target.value)}
-                />
-              </Grid>
-
-              <Grid item xs={4}>
-                <TextField
-                  fullWidth
-                  type="text"
-                  label="Precio"
-                  value={
-                    item.price !== 0
-                      ? Number(item.price).toLocaleString("es-CO")
-                      : ""
-                  }
-                  onChange={(e) => {
-                    const rawValue = e.target.value.replace(/\./g, "");
-
-                    updateItem(index, "price", rawValue);
-                  }}
-                />
-              </Grid>
-
-              <Grid item xs={6} md={6}>
-                <Typography variant="h5">Subtotal: {item.subtotal}</Typography>
-              </Grid>
-
-              <Grid item xs={6} md={6}>
-                <Button
-                  variant="danger"
-                  onClick={() => removeItem(index)}
-                  fullWidth
-                  sx={{ flex: 1, whiteSpace: "nowrap" }}
-                >
-                  Eliminar Ítem {index + 1}
-                </Button>
-              </Grid>
-            </Grid>
-          </Box>
-        ))}
-
-        <Grid container spacing={3} sx={{ mt: 2 }}>
-          <Grid item xs={12}>
-            <Button
-              variant="success"
-              onClick={addNewItem}
-              fullWidth
-              sx={{
-                py: 1.5,
-              }}
-            >
-              Agregar Ítem
-            </Button>
-          </Grid>
-
-          <Grid item xs={12}>
-            <Box
-              sx={{
-                p: 2,
-                borderRadius: 2,
-                boxShadow: "0 0 10px rgba(0,0,0,0.1)",
-                backgroundColor:
-                  theme.palette.mode === "light" ? "#f8f9fa" : "#1e1e1e",
-              }}
-            >
-              <Box display="flex" justifyContent="space-between" mb={1}>
-                <Typography variant="subtitle1">Subtotal</Typography>
-
-                <Typography variant="subtitle1">{subtotal}</Typography>
-              </Box>
-
-              <Box display="flex" justifyContent="space-between" mb={1}>
-                <Typography variant="subtitle1">IVA (19%)</Typography>
-
-                <Typography variant="subtitle1">
-                  {(ivaNumero || 0).toLocaleString("es-CO", {
-                    style: "currency",
-                    currency: "COP",
-                  })}
-                </Typography>
-              </Box>
-
-              <Box display="flex" justifyContent="space-between" mb={1}>
-                <Typography variant="subtitle1">Depósito</Typography>
-
-                <Typography variant="subtitle1">
-                  {Number(formValues.valorDeposito || 0).toLocaleString(
-                    "es-CO",
-                    {
-                      style: "currency",
-                      currency: "COP",
-                    },
-                  )}
-                </Typography>
-              </Box>
-
-              <Box display="flex" justifyContent="space-between" mb={1}>
-                <Typography variant="subtitle1">Transporte</Typography>
-
-                <Typography variant="subtitle1">
-                  {Number(formValues.valorTransporte || 0).toLocaleString(
-                    "es-CO",
-                    {
-                      style: "currency",
-                      currency: "COP",
-                    },
-                  )}
-                </Typography>
-              </Box>
-
+            {items.map((item, index) => (
               <Box
+                key={index}
                 display="flex"
-                justifyContent="space-between"
-                mt={2}
-                pt={2}
+                justifyContent="center"
                 sx={{
-                  borderTop: "1px dashed #999",
+                  mt: 2,
+                  p: 2,
+                  // El recuadro de toda la app (theme.recuadro), del acento, con
+                  // su título arriba (pedido del dueño, 2026-10-30).
+                  ...theme.recuadro(theme.palette.custom.accent),
                 }}
               >
-                <Typography variant="h5" fontWeight="bold">
-                  TOTAL
-                </Typography>
+                <Grid container spacing={1} key={index}>
+                  <Grid item xs={12}>
+                    <TituloSeccion
+                      titulo={`ÍTEM ${index + 1}`}
+                      icono={<ConstructionIcon />}
+                      color={theme.palette.custom.accent}
+                    />
+                  </Grid>
+                  <Grid item xs={12}>
+                    <TextField
+                      fullWidth
+                      multiline
+                      type="text"
+                      rows={2}
+                      label="Descripción"
+                      value={item.description}
+                      onChange={(e) =>
+                        updateItem(index, "description", e.target.value)
+                      }
+                    />
+                  </Grid>
 
-                <Typography variant="h5" fontWeight="bold">
-                  {total}
-                </Typography>
+                  <Grid item xs={4}>
+                    <TextField
+                      fullWidth
+                      type="number"
+                      label="Cantidad"
+                      value={item.quantity !== 0 ? item.quantity : ""}
+                      onChange={(e) =>
+                        updateItem(index, "quantity", e.target.value)
+                      }
+                    />
+                  </Grid>
+
+                  <Grid item xs={4}>
+                    <TextField
+                      fullWidth
+                      type="number"
+                      label="Dias"
+                      value={item.day !== 0 ? item.day : ""}
+                      onChange={(e) => updateItem(index, "day", e.target.value)}
+                    />
+                  </Grid>
+
+                  <Grid item xs={4}>
+                    <TextField
+                      fullWidth
+                      type="text"
+                      label="Valor día"
+                      value={
+                        item.price !== 0
+                          ? Number(item.price).toLocaleString("es-CO")
+                          : ""
+                      }
+                      onChange={(e) => {
+                        const rawValue = e.target.value.replace(/\./g, "");
+
+                        updateItem(index, "price", rawValue);
+                      }}
+                    />
+                  </Grid>
+
+                  <Grid item xs={6} md={6}>
+                    <Typography variant="subtitle1" sx={{ color: "custom.accent" }}>
+                      Subtotal: {item.subtotal}
+                    </Typography>
+                  </Grid>
+
+                  <Grid item xs={6} md={6}>
+                    <Button
+                      variant="contained"
+                      color="error"
+                      onClick={() => removeItem(index)}
+                      fullWidth
+                      sx={{ flex: 1, whiteSpace: "nowrap" }}
+                    >
+                      Eliminar Ítem {index + 1}
+                    </Button>
+                  </Grid>
+                </Grid>
               </Box>
-            </Box>
-          </Grid>
-        </Grid>
+            ))}
+          </Box>
+
+          {/* De pie los ítems van en una caja con su propio desplazamiento
+              donde cabe uno solo: el contador dice cuántos hay. Va al lado del
+              botón de agregar, en su misma fila, para no gastar un renglón.
+              Sin ítems no sale: el botón queda solo. */}
+          <Box
+            sx={
+              dePie
+                ? { display: "flex", alignItems: "stretch", gap: 2, flex: "1 1 64px", minHeight: 64 }
+                : { display: "contents" }
+            }
+          >
+            {dePie && items.length > 0 && (
+              <Stack
+                direction="row"
+                alignItems="center"
+                gap={1}
+                sx={{ flexShrink: 0, alignSelf: "center" }}
+              >
+                <ConstructionIcon sx={{ fontSize: 18, color: theme.palette.custom.accent }} />
+                <Typography
+                  variant="overline"
+                  sx={{ fontWeight: 700, lineHeight: 1.6, color: theme.palette.custom.accent }}
+                >
+                  Ítems
+                </Typography>
+                <Chip
+                  size="small"
+                  label={items.length}
+                  sx={{
+                    height: 20,
+                    fontWeight: 700,
+                    bgcolor: theme.palette.custom.accent,
+                    color: theme.palette.getContrastText(theme.palette.custom.accent),
+                  }}
+                />
+              </Stack>
+            )}
+
+            {/* Punteado, como "Nuevo equipo" y el de la cuenta de cobro.
+                Lado a lado y de pie se estira hasta abajo y se encoge con cada
+                ítem; en lo demás tiene su alto fijo. */}
+            <ButtonBase
+              onClick={addNewItem}
+              sx={{
+                ...(dePie
+                  ? { flex: 1, minWidth: 0 }
+                  : {
+                      width: "100%",
+                      ...(llenaElAlto ? { flex: "1 1 64px", minHeight: 64 } : { height: 52 }),
+                    }),
+                gap: 1,
+                ...theme.botonAgregarALista(theme.palette.success.main),
+                fontWeight: 700,
+                fontSize: "0.875rem",
+                letterSpacing: 0.5,
+                textTransform: "uppercase",
+              }}
+            >
+              <AddCircleOutlineIcon fontSize="small" />
+              Agregar Ítem
+            </ButtonBase>
+          </Box>
+        </Box>
+
+        {/* LA PIZARRA, igual que la cuenta del PDF (pedido del dueño,
+            2026-11-05): el subtotal, el IVA, el depósito, el transporte y el
+            total, que lo suma todo. Los cinco van siempre, aunque estén en
+            cero: la pizarra no cambia de forma. La cotización no lleva el
+            recuadro aparte del depósito: en ella el depósito todavía no se
+            mueve, solo se suma. */}
+        <Paper variant="totales" sx={sxPizarra}>
+          {renglonDePizarra("Subtotal", formatearMoneda(resumen.subtotal), { fuerte: true })}
+          {renglonDePizarra("IVA (19%)", formatearMoneda(resumen.iva))}
+          {renglonDePizarra("Depósito", formatearMoneda(resumen.deposito))}
+          {renglonDePizarra("Transporte", formatearMoneda(resumen.transporte))}
+          {renglonDePizarra("Total", formatearMoneda(resumen.total), {
+            fuerte: true,
+            variante: "h6",
+            sx: { mb: 0 },
+          })}
+        </Paper>
       </Box>
     </Box>
   );
 }
+
+Cotizacion.propTypes = {
+  forma: PropTypes.oneOf(["normal", "ladoALado", "dePie"]),
+};

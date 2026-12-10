@@ -1,8 +1,10 @@
 import { Box, Button, IconButton, useMediaQuery } from "@mui/material";
 import { keyframes } from "@mui/system";
-import { WhatsApp, LocalPhone } from "@mui/icons-material";
+import WhatsApp from "@mui/icons-material/WhatsApp";
+import LocalPhone from "@mui/icons-material/LocalPhone";
 import { styled } from "@mui/material/styles";
 import PropTypes from "prop-types";
+import { abrirWhatsapp, TELEFONO_EMPRESA } from "../../Utils/whatsapp";
 
   const ActionButton = styled(Button)(({ theme }) => ({
     padding: theme.spacing(1.5, 1.5),
@@ -15,36 +17,38 @@ import PropTypes from "prop-types";
     "&:hover": {
       boxShadow: theme.shadows[4],
     },
+    // En pantallas medianas la columna de la tienda es angosta (916 → unos
+    // 213 px útiles) y "Cotiza con nosotros" pide 203 con el relleno de
+    // siempre: con un poco menos a los lados cabe sin pegarse al borde
+    // (2026-11-06).
+    [theme.breakpoints.only("md")]: {
+      padding: theme.spacing(1.5, 1),
+      margin: theme.spacing(1, 0.5),
+    },
   }));
 
 export const WhatsAppButton = () => {
   return (
     <IconButton
       color="success"
-      href="https://wa.me/+573028446805"
-      sx={{
+      aria-label="Escribir por WhatsApp"
+      onClick={() => abrirWhatsapp(TELEFONO_EMPRESA)}
+      sx={(theme) => ({
         position: "fixed",
         zIndex: 1300,
         bottom: 75,
         right: 12,
-        background: "linear-gradient(135deg, #25D366, #128C7E)",
-        color: "white",
         width: 60,
         height: 60,
-        transition: "all 0.3s ease",
-        "&:hover": {
-          transform: "translateY(-2px)",
-          boxShadow: "0 6px 8px rgba(0, 0, 0, 0.15)",
-        },
-        boxShadow: 3,
-      }}
+        ...theme.botonWhatsappFlotante,
+      })}
     >
       <WhatsApp fontSize="large" />
     </IconButton>
   );
 };
 
-export default function ButtonContacto({ width, fontSize }) {
+export default function ButtonContacto({ width }) {
   const isMobile = useMediaQuery("(max-width:915px)");
   const bounce = isMobile
     ? keyframes`
@@ -85,9 +89,10 @@ export default function ButtonContacto({ width, fontSize }) {
             href="tel:+573028446805"
             sx={{
               width,
-              fontSize,
-              backgroundColor: "#34B7F1",
-              "&:hover": { backgroundColor: "#269BD1" },
+              backgroundColor: (theme) => theme.palette.custom.call.main,
+              "&:hover": {
+                backgroundColor: (theme) => theme.palette.custom.call.dark,
+              },
             }}
           >
             Llama ahora
@@ -96,15 +101,13 @@ export default function ButtonContacto({ width, fontSize }) {
         <ActionButton
           variant="contained"
           startIcon={<WhatsApp />}
-          href="https://wa.me/+573028446805"
-          target="_blank"
+          onClick={() => abrirWhatsapp(TELEFONO_EMPRESA)}
           sx={{
-            backgroundColor: "#25D366",
+            backgroundColor: (theme) => theme.palette.custom.whatsapp.main,
             "&:hover": {
-              backgroundColor: "#128C7E",
+              backgroundColor: (theme) => theme.palette.custom.whatsapp.dark,
             },
             width,
-            fontSize,
             animation: `${bounce} 2s infinite`,
           }}
         >
@@ -117,5 +120,4 @@ export default function ButtonContacto({ width, fontSize }) {
 
 ButtonContacto.propTypes = {
   width: PropTypes.oneOfType([PropTypes.string, PropTypes.number, PropTypes.object]),
-  fontSize: PropTypes.oneOfType([PropTypes.string, PropTypes.number, PropTypes.object]),
 };

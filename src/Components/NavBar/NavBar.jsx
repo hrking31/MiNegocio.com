@@ -9,33 +9,25 @@ import {
   useMediaQuery,
 } from "@mui/material";
 import { clearSearchEquipo } from "../../Store/Slices/searchSlice";
-import Logo from "../../assets/MiNegocio.png";
+import Logos from "../../assets/MiNegocio.svg";
 import { useNavigate, useLocation } from "react-router-dom";
-import { useAuth } from "../../Context/useAuth";
 import CartContador from "../CartContador/CartContador.jsx";
 
+// LA BARRA DE LA TIENDA: logo, título y el carrito. Solo la usa la
+// tienda (AppTienda). Hasta el 2026-11-07 la app era una sola y la barra se
+// escondía en las pantallas del personal; ahora el personal tiene su propia
+// app, sin barra.
 export default function MenuAppBar() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const location = useLocation();
-  const { user } = useAuth();
   const theme = useTheme();
   const isSmallScreen = useMediaQuery("(max-width:915px)");
-  const isXs = useMediaQuery(theme.breakpoints.down("sm"));
   const isKioskMode = location.pathname.startsWith("/kiosk");
-  const isEnHome = ["/", "/home"].includes(location.pathname.toLowerCase());
 
   const handleLogoClick = () => {
     dispatch(clearSearchEquipo());
-    if (isKioskMode) {
-      navigate("/kioskhome");
-    } else if (!user) {
-      navigate("/home");
-    } else if (isEnHome) {
-      navigate("/adminforms");
-    } else {
-      navigate("/home?vistahome=si");
-    }
+    navigate(isKioskMode ? "/kioskhome" : "/home");
   };
 
   const handlecartClick = () => {
@@ -59,26 +51,41 @@ export default function MenuAppBar() {
       >
         <Toolbar
           sx={{
+            minHeight: {
+              xs: "56px !important",
+              sm: "64px !important",
+              lg: "72px !important",
+            },
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
             px: 2,
           }}
         >
-          <Box onClick={handleLogoClick} sx={{ cursor: "pointer" }}>
-            <img
-              src={Logo}
-              alt="logo"
-              style={{
-                display: "block",
-                maxWidth: "clamp(150px, 25vw, 300px)",
-                maxHeight: "clamp(40px, 5vw, 80px)",
-              }}
-            />
+          <Box
+            onClick={handleLogoClick}
+            sx={{
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+                          <img
+                src={Logos}
+                alt="logo"
+                style={{
+                  display: "block",
+                  height: "clamp(32px, 3vw, 48px)",
+                  width: "clamp(32px, 3vw, 48px)",
+                  objectFit: "cover",
+                }}
+              />
           </Box>
 
           <Typography
             variant="h1"
+            component="div"
             sx={{
               flexGrow: 1,
               textAlign: "center",
@@ -96,10 +103,9 @@ export default function MenuAppBar() {
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              color:
-                theme.palette.mode === "light"
-                  ? theme.palette.primary.light
-                  : theme.palette.secondary.light,
+              // Mismo color que el título del NavBar (h1), no "primary.light"
+              // (ese token cambia de tema en tema y no está pensado para esto).
+              color: theme.palette.custom.navbarText,
               "&:hover": {
                 backgroundColor: "transparent",
               },
@@ -108,7 +114,7 @@ export default function MenuAppBar() {
               },
             }}
           >
-            <CartContador size={isXs ? 28 : 38} />
+            <CartContador />
           </IconButton>
         </Toolbar>
       </AppBar>

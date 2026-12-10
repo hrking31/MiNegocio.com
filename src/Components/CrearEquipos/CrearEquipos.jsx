@@ -1,83 +1,110 @@
-import { useState } from "react";
-import {
-  Box,
-  Button,
-  Grid,
-  Stack,
-  TextField,
-  Divider,
-  Chip,
-} from "@mui/material";
-import { storage, db } from "../Firebase/Firebase";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
+import { useEffect, useState } from "react";
+import PropTypes from "prop-types";
+import { useTheme } from "@mui/material";
+import { usePantallaCompacta } from "../../Utils/pantalla";
+import { useDispatch } from "react-redux";
+import { db } from "../Firebase/Firebase";
 import { collection, setDoc, doc } from "firebase/firestore";
+import { fetchEquiposData } from "../../Store/Slices/equiposSlice";
 import LoadingLogo from "../LoadingLogo/LoadingLogo";
 import useSnackbar from "../../Hooks/useSnackbar";
 import AppSnackbar from "../AppSnackbar/AppSnackbar";
+import PhotoLibraryIcon from "@mui/icons-material/PhotoLibrary";
+import FormularioEquipo from "../FormularioEquipo/FormularioEquipo";
+import Seccion from "../FormularioEquipo/Seccion";
+import SeccionDatos from "../FormularioEquipo/SeccionDatos";
+import SeccionVariantes from "../FormularioEquipo/SeccionVariantes";
+import SeccionCotizacion from "../FormularioEquipo/SeccionCotizacion";
+import ZonaElegirFoto from "../FormularioEquipo/ZonaElegirFoto";
+import TarjetaFoto from "../FormularioEquipo/TarjetaFoto";
+import EtiquetasFoto from "../FormularioEquipo/EtiquetasFoto";
+import BarraFoto from "../FormularioEquipo/BarraFoto";
+import GrillaFotos from "../FormularioEquipo/GrillaFotos";
+import { coloresDelFormulario } from "../FormularioEquipo/piezasFormulario";
+import { subirFotoEquipo, verMiniatura } from "../FormularioEquipo/fotosEquipo";
 
-const CrearEquipos = () => {
+// `anchoCompleto`: con lugar (ver VistaEquipos) el formulario ocupa todo el
+// ancho que le queda, en dos columnas de secciones al alto de la pantalla.
+//
+// Crear y Cancelar no van acá: viven en el encabezado (computador) o en el
+// pie (celular), como en la cotización y la cuenta de cobro, y llegan a este
+// formulario por su `idFormulario`: un botón puede enviar o limpiar un
+// formulario que está en otra parte de la pantalla.
+//
+// `fotosPorFila`: lo decide la vista por sus cortes de pantalla.
+//
+// `onCambios`: cuántos recuadros tienen algo escrito, para que la vista
+// pregunte antes de dejarlo (pedido del dueño, 2026-10-29), como al editar.
+const CrearEquipos = ({ anchoCompleto = false, idFormulario, fotosPorFila, onCambios }) => {
+  const theme = useTheme();
+  // Angosta O baja, como Seguimiento: el teléfono acostado también es celular.
+  const esCelular = usePantallaCompacta();
   const [loading, setLoading] = useState(false);
   const [formValues, setFormValues] = useState({ name: "", description: "" });
   const [images, setImages] = useState([]);
   const [varianteNombre, setVarianteNombre] = useState("");
   const [variantes, setVariantes] = useState([]);
-  const [nuevaVarianteValor, setNuevaVarianteValor] = useState("");
   const [textoExtra, setTextoExtra] = useState("");
   const [subtitulo, setSubtitulo] = useState("");
   const { snackbar, showSnackbar, closeSnackbar } = useSnackbar("success");
+  const dispatch = useDispatch();
+
+  const cambios = [
+    formValues.name.trim() || formValues.description.trim(),
+    varianteNombre.trim() || variantes.length > 0,
+    subtitulo.trim() || textoExtra.trim(),
+    images.length > 0,
+  ].filter(Boolean).length;
+
+  useEffect(() => {
+    onCambios?.(cambios);
+  }, [cambios, onCambios]);
+  // Al cerrarse, ya no hay nada que cuidar.
+  useEffect(() => () => onCambios?.(0), [onCambios]);
 
   const handlerInputChange = (event) => {
     const { name, value } = event.target;
     setFormValues((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleImageChange = (e) => {
-    const files = Array.from(e.target.files);
+  // Cada foto elegida, con su miniatura, que se hace aparte y llega después.
+  const handleImageChange = (files) => {
     const newImages = files.map((file) => ({
       id: crypto.randomUUID(),
       file,
       preview: URL.createObjectURL(file),
-      name: "",
     }));
     setImages((prev) => [...prev, ...newImages]);
-  };
-
-  const handleNameChange = (index, newName) => {
-    setImages((prevImages) =>
-      prevImages.map((img, i) =>
-        i === index ? { ...img, name: newName } : img,
-      ),
-    );
+    newImages.forEach(async ({ id, file }) => {
+      const miniatura = await verMiniatura(file);
+      setImages((prev) => prev.map((img) => (img.id === id ? { ...img, miniatura } : img)));
+    });
   };
 
   const handleRemoveImage = (indexToRemove) => {
     setImages((prev) => prev.filter((_, index) => index !== indexToRemove));
   };
 
-  const handleAddVariante = () => {
-    const valor = nuevaVarianteValor.trim();
-    if (!valor || variantes.includes(valor)) {
-      setNuevaVarianteValor("");
-      return;
-    }
-    setVariantes((prev) => [...prev, valor]);
-    setNuevaVarianteValor("");
-  };
-
-  const handleRemoveVariante = (indexToRemove) => {
-    setVariantes((prev) => prev.filter((_, index) => index !== indexToRemove));
-  };
-
-  const handleUploadImages = async (equipoId) => {
-    const uploadPromises = images.map(async (img) => {
-      const uniqueName = `${img.name}-${Date.now()}`;
-      const storageRef = ref(storage, `${equipoId}/${uniqueName}`);
-      await uploadBytes(storageRef, img.file);
-      const downloadURL = await getDownloadURL(storageRef);
-      return { name: img.name, url: downloadURL, path: storageRef.fullPath };
+  // ◀ ▶: la cambia de lugar con la de al lado. La primera es la portada.
+  const handleMoveImage = (index, paso) => {
+    setImages((prev) => {
+      const ordenadas = [...prev];
+      [ordenadas[index], ordenadas[index + paso]] = [ordenadas[index + paso], ordenadas[index]];
+      return ordenadas;
     });
+  };
 
-    return await Promise.all(uploadPromises);
+  // Cada foto se achica y se sube en dos tamaños (ver fotosEquipo).
+  const handleUploadImages = (equipoId) =>
+    Promise.all(images.map((img) => subirFotoEquipo(equipoId, formValues.name, img.file)));
+
+  const handleCancel = () => {
+    setFormValues({ name: "", description: "" });
+    setImages([]);
+    setVarianteNombre("");
+    setVariantes([]);
+    setTextoExtra("");
+    setSubtitulo("");
   };
 
   const handleSubmit = async (e) => {
@@ -101,7 +128,6 @@ const CrearEquipos = () => {
         name,
         description,
         images: uploadedImages,
-        nameLowerCase: name.toLowerCase(),
         varianteNombre: varianteNombre.trim(),
         variantes,
         textoExtra: textoExtra.trim(),
@@ -110,15 +136,14 @@ const CrearEquipos = () => {
 
       await setDoc(equipoRef, data);
 
-      showSnackbar("Equipo creado exitosamente.", "success");
+      // Mismo motivo que en EditarEquipos: el catálogo vive en Redux y solo se
+      // consulta cuando está vacío, así que sin este refresh el equipo recién
+      // creado no aparece en la tienda, el kiosco ni la pantalla de Equipos
+      // hasta que se recargue la página.
+      dispatch(fetchEquiposData());
 
-      setFormValues({ name: "", description: "" });
-      setImages([]);
-      setVarianteNombre("");
-      setVariantes([]);
-      setNuevaVarianteValor("");
-      setTextoExtra("");
-      setSubtitulo("");
+      showSnackbar("Equipo creado exitosamente.", "success");
+      handleCancel();
     } catch (error) {
       showSnackbar(`Error: ${error.message}`, "error");
     } finally {
@@ -126,228 +151,96 @@ const CrearEquipos = () => {
     }
   };
 
-  const handleCancel = () => {
-    setFormValues({ name: "", description: "" });
-    setImages([]);
-    setVarianteNombre("");
-    setVariantes([]);
-    setNuevaVarianteValor("");
-    setTextoExtra("");
-    setSubtitulo("");
-  };
-
   if (loading) return <LoadingLogo text="Creando equipo..." />;
 
-  return (
-    <form onSubmit={handleSubmit}>
-      <Grid container spacing={2} justifyContent="center">
-        <Box
-          sx={{
-            width: { xs: "90%", md: "60%" },
-            display: "flex",
-            justifyContent: "center",
-            alignItems: "center",
-            flexDirection: "column",
-            mt: 3,
-          }}
-        >
-          <TextField
-            name="name"
-            label="Nombre del equipo"
-            value={formValues.name}
-            onChange={handlerInputChange}
-            fullWidth
-          />
+  const colores = coloresDelFormulario(theme);
+  // En el computador, con las secciones al alto de la pantalla, los campos
+  // largos llenan su recuadro; en el celular crecen a medida que se escribe.
+  const llenar = anchoCompleto;
 
-          <TextField
-            name="description"
-            label="Descripción del equipo"
-            value={formValues.description}
-            onChange={handlerInputChange}
-            fullWidth
-            multiline
-            rows={4}
-            margin="normal"
-          />
-
-          <TextField
-            name="varianteNombre"
-            label="Nombre de la variante (opcional, ej. Tamaño, Color)"
-            value={varianteNombre}
-            onChange={(e) => setVarianteNombre(e.target.value)}
-            fullWidth
-            margin="normal"
-          />
-
-          <Box sx={{ display: "flex", gap: 1, width: "100%", mt: 1 }}>
-            <TextField
-              name="nuevaVarianteValor"
-              label="Valor de la variante (ej. 1.20m)"
-              value={nuevaVarianteValor}
-              onChange={(e) => setNuevaVarianteValor(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  handleAddVariante();
-                }
-              }}
-              fullWidth
-            />
-            <Button variant="contained" onClick={handleAddVariante}>
-              Agregar
-            </Button>
-          </Box>
-
-          {variantes.length > 0 && (
-            <Stack
-              direction="row"
-              spacing={1}
-              flexWrap="wrap"
-              useFlexGap
-              sx={{ width: "100%", mt: 2 }}
-            >
-              {variantes.map((variante, index) => (
-                <Chip
-                  key={`${variante}-${index}`}
-                  label={variante}
-                  onDelete={() => handleRemoveVariante(index)}
-                />
-              ))}
-            </Stack>
-          )}
-
-          <TextField
-            name="textoExtra"
-            label="Texto extra (opcional)"
-            value={textoExtra}
-            onChange={(e) => setTextoExtra(e.target.value)}
-            fullWidth
-            multiline
-            rows={2}
-            margin="normal"
-          />
-
-          <TextField
-            name="subtitulo"
-            label="Subtítulo para cotización/PDF (opcional, no se muestra al público)"
-            helperText="Se usa en vez del nombre del catálogo al generar la cotización/PDF. Útil cuando el nombre del catálogo es informal (ej. 'RANA' → 'Vibrocompactador tipo rana'). Si se deja vacío, se sigue usando la descripción."
-            value={subtitulo}
-            onChange={(e) => setSubtitulo(e.target.value)}
-            fullWidth
-            margin="normal"
-          />
-
-          <Divider sx={{ width: "100%", mt: 2, mb: 1 }} />
-
-          {images &&
-            images.map((img, index) => (
-              <Box
-                key={img.id}
-                sx={{
-                  mb: 2,
-                  mt: 2,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  width: "100%",
-                }}
-              >
-                <Box
-                  sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    width: "100%",
-                    maxWidth: "100%",
-                  }}
-                >
-                  <Box
-                    component="img"
-                    src={img.preview}
-                    alt={`preview-${index}`}
-                    sx={{
-                      width: { xs: 80, sm: 90, md: 100 },
-                      height: { xs: 80, sm: 90, md: 100 },
-                      marginRight: 1.5,
-                    }}
-                  />
-                  <TextField
-                    name={`imagenNombre-${index}`}
-                    label="Nombre de la imagen"
-                    value={img.name}
-                    onChange={(e) => handleNameChange(index, e.target.value)}
-                    sx={{
-                      marginRight: 1.5,
-                    }}
-                  />
-
-                  <Button
-                    variant="contained"
-                    color="error"
-                    onClick={() => handleRemoveImage(index)}
-                  >
-                    Eliminar
-                  </Button>
-                </Box>
-              </Box>
-            ))}
-          <Box
-            sx={{
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-            }}
-          >
-            <label htmlFor="file-upload" style={{ cursor: "pointer" }}>
-              <Grid container spacing={2} justifyContent="center">
-                <Button
-                  variant="contained"
-                  component="span"
-                  fullWidth
-                  sx={{
-                    mt: 2,
-                  }}
-                >
-                  Selecciona una Imagen
-                </Button>
-              </Grid>
-            </label>
-            <input
-              id="file-upload"
-              type="file"
-              name="fotos"
-              onChange={handleImageChange}
-              style={{ display: "none" }}
-            />
-          </Box>
-        </Box>
-      </Grid>
-
-      <Box sx={{ mb: 2 }}>
-        <Divider
-          sx={{
-            width: "100%",
-            mt: 1,
-            mb: { xs: 3, md: 4 },
-            borderBottomWidth: "2.5px",
-          }}
-        />
-        <Grid container spacing={2} justifyContent="center">
-          <Grid item xs={10} sm={4} md={4}>
-            <Button type="submit" variant="success" disabled={loading} fullWidth>
-              CREAR EQUIPO
-            </Button>
-          </Grid>
-          <Grid item xs={10} sm={4} md={4}>
-            <Button onClick={handleCancel} variant="danger" fullWidth>
-              CANCELAR
-            </Button>
-          </Grid>
-        </Grid>
-      </Box>
-
-      <AppSnackbar snackbar={snackbar} onClose={closeSnackbar} />
-    </form>
+  const texto = (
+    <>
+      <SeccionDatos
+        nombre={formValues.name}
+        descripcion={formValues.description}
+        onChange={handlerInputChange}
+        color={colores.datos}
+        llenar={llenar}
+      />
+      <SeccionVariantes
+        nombre={varianteNombre}
+        onCambiarNombre={setVarianteNombre}
+        valores={variantes}
+        onCambiarValores={setVariantes}
+        color={colores.variantes}
+        esCelular={esCelular}
+      />
+      <SeccionCotizacion
+        subtitulo={subtitulo}
+        onCambiarSubtitulo={setSubtitulo}
+        textoExtra={textoExtra}
+        onCambiarTextoExtra={setTextoExtra}
+        color={colores.cotizacion}
+        llenar={llenar}
+        esCelular={esCelular}
+      />
+    </>
   );
+
+  const fotos = (
+    <Seccion titulo="FOTOS" icono={<PhotoLibraryIcon />} color={colores.fotos} crece={llenar}>
+      <ZonaElegirFoto
+        id="file-upload"
+        titulo="Selecciona una Imagen"
+        onElegir={handleImageChange}
+        color={colores.fotos}
+        esCelular={esCelular}
+      />
+
+      <GrillaFotos porFila={fotosPorFila} cantidad={images.length} color={colores.fotos} llenar={llenar}>
+        {images.map((img, index) => (
+          <TarjetaFoto
+            key={img.id}
+            url={img.preview}
+            alt={`Foto ${index + 1}`}
+            miniatura={img.miniatura}
+            // La portada y el organizador, como al editar (pedido del dueño,
+            // 2026-10-26).
+            etiquetas={index === 0 && <EtiquetasFoto portada />}
+            barra={
+              <BarraFoto
+                index={index}
+                total={images.length}
+                onMover={handleMoveImage}
+                onQuitar={handleRemoveImage}
+              />
+            }
+          />
+        ))}
+      </GrillaFotos>
+    </Seccion>
+  );
+
+  return (
+    <FormularioEquipo
+      idFormulario={idFormulario}
+      onSubmit={handleSubmit}
+      onReset={handleCancel}
+      anchoCompleto={anchoCompleto}
+      porFila={fotosPorFila}
+      texto={texto}
+      fotos={fotos}
+    >
+      <AppSnackbar snackbar={snackbar} onClose={closeSnackbar} />
+    </FormularioEquipo>
+  );
+};
+
+CrearEquipos.propTypes = {
+  anchoCompleto: PropTypes.bool,
+  idFormulario: PropTypes.string.isRequired,
+  fotosPorFila: PropTypes.oneOf([1, 2]).isRequired,
+  onCambios: PropTypes.func,
 };
 
 export default CrearEquipos;

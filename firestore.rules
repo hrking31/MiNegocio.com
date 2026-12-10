@@ -1,0 +1,93 @@
+rules_version = '2';
+
+// Reglas de Cloud Firestore — DEMO Mi negocio.com
+//
+// Es una demo pública: cualquier visitante entra (sesión anónima) y puede usar
+// todo. Lo que protege el bolsillo es el plan gratuito (Spark): al llenarse el
+// cupo del día la demo se detiene, pero nunca cobra. Estas reglas protegen lo
+// demás: las cuentas reales, el tamaño de las fotos y las colecciones ajenas.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function sesion() {
+      return request.auth != null;
+    }
+
+    // Catálogo: la tienda se ve sin sesión.
+    match /equipos/{equipoId} {
+      allow read: if true;
+      allow write: if sesion();
+    }
+
+    // Las fotos, guardadas como texto (ver src/demo/almacen.js). Las de
+    // documentos de identidad no se ven sin sesión.
+    match /archivos/{archivoId} {
+      allow get: if sesion() || !archivoId.matches('documentos~.*');
+      allow list, delete: if sesion();
+      allow create, update: if sesion()
+        && request.resource.data.keys().hasOnly(["ruta", "carpeta", "dato", "creadoEn"])
+        && request.resource.data.dato is string
+        && request.resource.data.dato.size() < 250000;
+    }
+
+    // Usuarios: un visitante solo crea, cambia y borra fichas DE MUESTRA
+    // (demo: true). Las fichas de cuentas reales no se pueden tocar.
+    match /users/{userId} {
+      allow read: if sesion();
+      allow create: if sesion() && request.resource.data.get("demo", false) == true;
+      allow update: if sesion()
+        && ((resource.data.get("demo", false) == true
+              && request.resource.data.get("demo", false) == true)
+          || (request.auth.uid == userId
+              && request.resource.data.diff(resource.data).affectedKeys()
+                  .hasOnly(["photoURL", "avisosTokens"])));
+      allow delete: if sesion() && resource.data.get("demo", false) == true;
+
+      match /aparatos/{aparatoId} {
+        allow read: if sesion();
+        allow write: if sesion() && request.auth.uid == userId;
+      }
+    }
+
+    match /clientes/{clienteId} {
+      allow read, write: if sesion();
+
+      match /facturas/{facturaId} {
+        allow read, write: if sesion();
+      }
+    }
+
+    // Para los totales del menú: todas las facturas de una vez.
+    match /{ruta=**}/facturas/{facturaId} {
+      allow read: if sesion();
+    }
+
+    match /cuentasCobro/{cuentaId} {
+      allow read, write: if sesion();
+    }
+
+    // La tienda pide cotizaciones sin sesión.
+    match /cotizaciones/{cotizacionId} {
+      allow create: if request.resource.data.get("status", "") == "pendiente"
+        && request.resource.data.items is list
+        && request.resource.data.items.size() > 0
+        && request.resource.data.items.size() <= 50;
+      allow read, update, delete: if sesion();
+    }
+
+    match /resumen/{documento} {
+      allow read, write: if sesion();
+    }
+
+    // El historial de correcciones lo escribe un servidor que la demo no tiene.
+    match /registroFacturas/{cambioId} {
+      allow read: if sesion();
+      allow write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

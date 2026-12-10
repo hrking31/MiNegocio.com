@@ -17,9 +17,10 @@ import {
   DialogActions,
   TextField,
 } from "@mui/material";
-import { Add, Remove } from "@mui/icons-material";
+import Add from "@mui/icons-material/Add";
+import Remove from "@mui/icons-material/Remove";
 import { useSelector, useDispatch } from "react-redux";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   removeFromCart,
@@ -36,11 +37,23 @@ import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import { Camion } from "../../Components/Camion/Camion.jsx";
 import PersonIcon from "@mui/icons-material/Person";
 import { getFunctions, httpsCallable } from "firebase/functions";
+import { activarAppCheck } from "../../Components/Firebase/Firebase.js";
 import useSnackbar from "../../Hooks/useSnackbar";
 import AppSnackbar from "../../Components/AppSnackbar/AppSnackbar";
 import LoadingLogo from "../../Components/LoadingLogo/LoadingLogo";
+import KioskGracias from "../../Components/KioskGracias/KioskGracias";
+import { miniaturaDe } from "../../Components/CatalogoEquipos/catalogoEquipos";
 
 export default function KioskCart() {
+  // reCAPTCHA se enciende ACÁ, al entrar al carrito, y no al abrir la app: es
+  // lo único que lo necesita —crearCotizacion— y así no queda analizando en
+  // segundo plano mientras nadie pide nada. Al entrar y no al apretar Enviar
+  // para que el token esté listo mientras el cliente llena sus datos.
+  // Ver Components/Firebase/Firebase.js.
+  useEffect(() => {
+    activarAppCheck();
+  }, []);
+
   const theme = useTheme();
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -53,6 +66,9 @@ export default function KioskCart() {
   const [openCliente, setOpenCliente] = useState(false);
   const [openDireccion, setOpenDireccion] = useState(false);
   const [loading, setLoading] = useState(false);
+  // Enviada: la tarjeta de cierre con el teléfono que dejó el cliente, que se
+  // guarda acá porque sus datos se borran al enviar (ver KioskGracias).
+  const [enviada, setEnviada] = useState(null);
   const isXs = useMediaQuery(theme.breakpoints.down("sm"));
   const isFullScreen = useMediaQuery("(max-width:915px)");
   const isSmallScreen = useMediaQuery("(max-width:600px)");
@@ -147,13 +163,14 @@ export default function KioskCart() {
 
       await crearCotizacionFn(quotationData);
 
+      const telefono = cliente.telefono || "";
       dispatch(clearCart());
       dispatch(clearCliente());
       localStorage.removeItem("cart");
       localStorage.removeItem("datosCliente");
-      navigate("/kioskhome");
-
-      showSnackbar("Solicitud enviada correctamente", "success");
+      // La tarjeta de cierre vuelve sola a la tienda (pedido del dueño,
+      // 2026-11-06); antes se volvía de golpe con un aviso abajo.
+      setEnviada({ telefono });
     } catch (error) {
       console.error(error);
 
@@ -179,6 +196,15 @@ export default function KioskCart() {
 
   const transporte = transporteLabel[tipoTransporte || "no"];
 
+  if (enviada) {
+    return (
+      <KioskGracias
+        telefono={enviada.telefono}
+        onTerminar={() => navigate("/kioskhome")}
+      />
+    );
+  }
+
   if (loading) return <LoadingLogo text="Enviando solicitud..." />;
 
   return (
@@ -190,7 +216,6 @@ export default function KioskCart() {
         boxSizing: "border-box",
         width: "100%",
         height: "100%",
-        // border: "2px solid red",
       }}
     >
       <Box
@@ -198,7 +223,6 @@ export default function KioskCart() {
           pt: isFullScreen ? { xs: 1, sm: 1.5 } : 9.5,
           pl: { xs: 1, sm: 1.5 },
           pr: !isFullScreen ? "260px" : { xs: 1, sm: 1.5 },
-          // border: "2px solid red",
         }}
       >
         <Box
@@ -206,7 +230,6 @@ export default function KioskCart() {
             display: "flex",
             flexDirection: isFullScreen && "column-reverse",
             justifyContent: "space-between",
-            // border: "2px solid red",
           }}
         >
           <Box
@@ -214,16 +237,13 @@ export default function KioskCart() {
               display: "flex",
               justifyContent: "flex-start",
               gap: 1,
-              // border: "2px solid red",
             }}
           >
             <Camion
               cantidad={items.length}
               size={isXs ? 28 : 38}
               color={
-                theme.palette.mode === "light"
-                  ? theme.palette.primary.main
-                  : theme.palette.secondary.light
+                theme.palette.custom.accent
               }
             />
             <Typography
@@ -242,7 +262,6 @@ export default function KioskCart() {
               display: "flex",
               justifyContent: "flex-end",
               gap: 1,
-              // border: "2px solid red",
             }}
           >
             <IconButton disableRipple onClick={handleOpenDireccion}>
@@ -251,9 +270,7 @@ export default function KioskCart() {
                   fontSize="small"
                   sx={{
                     color:
-                      theme.palette.mode === "light"
-                        ? theme.palette.primary.main
-                        : theme.palette.secondary.light,
+                      theme.palette.custom.accent,
                   }}
                 />{" "}
                 {cliente.direccion?.detalle || ""}{" "}
@@ -272,9 +289,7 @@ export default function KioskCart() {
                 fontSize="small"
                 sx={{
                   color:
-                    theme.palette.mode === "light"
-                      ? theme.palette.primary.main
-                      : theme.palette.secondary.light,
+                    theme.palette.custom.accent,
                 }}
               />
             </IconButton>
@@ -300,7 +315,6 @@ export default function KioskCart() {
             display: "flex",
             alignItems: "center",
             pb: 2,
-            // border: "2px solid red",
           }}
         >
           <Checkbox
@@ -333,7 +347,6 @@ export default function KioskCart() {
               display: "flex",
               alignItems: "center",
               p: 2,
-              // border: "2px solid yellow",
             }}
           >
             <Typography variant="body1">
@@ -351,7 +364,6 @@ export default function KioskCart() {
                   height: isSmallScreen ? "100px" : "120px",
                   alignItems: "center",
                   mb: 4,
-                  // border: "2px solid blue",
                 }}
               >
                 <Box
@@ -359,7 +371,6 @@ export default function KioskCart() {
                     display: "flex",
                     alignItems: "center",
                     height: "100%",
-                    // border: "2px solid yellow",
                   }}
                 >
                   {isFullScreen && (
@@ -378,12 +389,11 @@ export default function KioskCart() {
                   )}
 
                   <img
-                    src={item.images[0].url}
+                    src={miniaturaDe(item.images[0])}
                     style={{
                       width: isSmallScreen ? "100px" : "120px",
                       height: isSmallScreen ? "100px" : "120px",
                       objectFit: "cover",
-                      // border: "2px solid red",
                     }}
                   />
                 </Box>
@@ -396,7 +406,6 @@ export default function KioskCart() {
                     width: "100%",
                     height: "100%",
                     boxSizing: "border-box",
-                    // border: "2px solid blue",
                   }}
                 >
                   <Box
@@ -408,7 +417,6 @@ export default function KioskCart() {
                       width: isFullScreen ? { xs: "100%", sm: "40%" } : "30%",
                       height: "100%",
                       pl: 2,
-                      // border: "2px solid yellow",
                     }}
                   >
                     <Typography
@@ -435,7 +443,6 @@ export default function KioskCart() {
                       gap: isSmallScreen ? 2 : 3,
                       alignItems: "center",
                       p: 2,
-                      // border: "2px solid red",
                     }}
                   >
                     <Box
@@ -445,7 +452,6 @@ export default function KioskCart() {
                         alignItems: "center",
                         mb: 1,
                         width: "100%",
-                        // border: "2px solid yellow",
                       }}
                     >
                       <Typography
@@ -463,8 +469,7 @@ export default function KioskCart() {
                           display: "flex",
                           alignItems: "center",
                           justifyContent: "space-evenly",
-                          border: "1px solid",
-                          borderRadius: 2,
+                          ...theme.marcoDeCantidad,
                         }}
                       >
                         <Button
@@ -473,23 +478,13 @@ export default function KioskCart() {
                           }
                           disabled={item.days <= 1}
                           sx={{
-                            minWidth: { xs: 28 },
-                            height: { xs: 28 },
-                            padding: 0,
-                            backgroundColor: "transparent",
-                            boxShadow: "none",
-                            "&:hover": {
-                              backgroundColor: "transparent",
-                              boxShadow: "none",
-                            },
+                            ...theme.botonDeCantidad,
                           }}
                         >
                           <Remove
                             sx={{
                               color:
-                                theme.palette.mode === "light"
-                                  ? theme.palette.primary.main
-                                  : theme.palette.secondary.light,
+                                theme.palette.custom.accent,
                             }}
                           />
                         </Button>
@@ -511,23 +506,13 @@ export default function KioskCart() {
                             handleDaysChange(item.lineId, item.days + 1)
                           }
                           sx={{
-                            minWidth: { xs: 28 },
-                            height: { xs: 28 },
-                            padding: 0,
-                            backgroundColor: "transparent",
-                            boxShadow: "none",
-                            "&:hover": {
-                              backgroundColor: "transparent",
-                              boxShadow: "none",
-                            },
+                            ...theme.botonDeCantidad,
                           }}
                         >
                           <Add
                             sx={{
                               color:
-                                theme.palette.mode === "light"
-                                  ? theme.palette.primary.main
-                                  : theme.palette.secondary.light,
+                                theme.palette.custom.accent,
                             }}
                           />
                         </Button>
@@ -541,7 +526,6 @@ export default function KioskCart() {
                         alignItems: "center",
                         mb: 1,
                         width: "100%",
-                        // border: "2px solid green",
                       }}
                     >
                       <Typography
@@ -559,8 +543,7 @@ export default function KioskCart() {
                           display: "flex",
                           alignItems: "center",
                           justifyContent: "space-evenly",
-                          border: "1px solid",
-                          borderRadius: 2,
+                          ...theme.marcoDeCantidad,
                         }}
                       >
                         <Button
@@ -569,23 +552,13 @@ export default function KioskCart() {
                           }
                           disabled={item.quantity <= 1}
                           sx={{
-                            minWidth: { xs: 28 },
-                            height: { xs: 28 },
-                            padding: 0,
-                            backgroundColor: "transparent",
-                            boxShadow: "none",
-                            "&:hover": {
-                              backgroundColor: "transparent",
-                              boxShadow: "none",
-                            },
+                            ...theme.botonDeCantidad,
                           }}
                         >
                           <Remove
                             sx={{
                               color:
-                                theme.palette.mode === "light"
-                                  ? theme.palette.primary.main
-                                  : theme.palette.secondary.light,
+                                theme.palette.custom.accent,
                             }}
                           />
                         </Button>
@@ -607,23 +580,13 @@ export default function KioskCart() {
                             handleQtyChange(item.lineId, item.quantity + 1)
                           }
                           sx={{
-                            minWidth: { xs: 28 },
-                            height: { xs: 28 },
-                            padding: 0,
-                            backgroundColor: "transparent",
-                            boxShadow: "none",
-                            "&:hover": {
-                              backgroundColor: "transparent",
-                              boxShadow: "none",
-                            },
+                            ...theme.botonDeCantidad,
                           }}
                         >
                           <Add
                             sx={{
                               color:
-                                theme.palette.mode === "light"
-                                  ? theme.palette.primary.main
-                                  : theme.palette.secondary.light,
+                                theme.palette.custom.accent,
                             }}
                           />
                         </Button>
@@ -640,11 +603,11 @@ export default function KioskCart() {
                         alignItems: "center",
                         justifyContent: "center",
                         p: 1,
-                        // border:"2px solid red"
                       }}
                     >
                       <Button
-                        variant="danger"
+                        variant="contained"
+                        color="error"
                         onClick={() => dispatch(removeFromCart(item.lineId))}
                       >
                         Eliminar
@@ -674,23 +637,14 @@ export default function KioskCart() {
           pl: 2,
           pr: 2,
           bgcolor: theme.palette.background.paper,
-          // border: "2px solid red",
         }}
       >
-        <Typography
-          variant="h5"
-          sx={{
-            color: theme.palette.custom.primary,
-          }}
-        >
-          Resumen del Pedido
-        </Typography>
+        <Typography variant="h5">Resumen del Pedido</Typography>
 
         <Box
           sx={{
             flex: 1,
             overflowY: "auto",
-            // border: "2px solid red"
           }}
         >
           {Object.entries(gruposPorDias).map(([days, items]) => (
@@ -698,7 +652,6 @@ export default function KioskCart() {
               key={days}
               sx={{
                 p: 1,
-                // border: "1px solid #ccc",
               }}
             >
               <Typography variant="subtitle1">
@@ -707,14 +660,9 @@ export default function KioskCart() {
 
               {items.map((item) => (
                 <Typography
-                  variant="body2"
+                  variant="resumenCarrito"
                   key={item.lineId}
-                  sx={{
-                    pl: 2,
-                    fontSize: {
-                      md: "0.675rem",
-                    },
-                  }}
+                  sx={{ pl: 2 }}
                 >
                   {item.quantity} _ {item.name}
                   {item.varianteSeleccionada
@@ -762,12 +710,7 @@ export default function KioskCart() {
                   control={<Radio />}
                   label={
                     <Typography
-                      variant="body2"
-                      sx={{
-                        fontSize: {
-                          md: "0.675rem",
-                        },
-                      }}
+                      variant="resumenCarrito"
                     >
                       Solo ida
                     </Typography>
@@ -780,12 +723,7 @@ export default function KioskCart() {
                   control={<Radio />}
                   label={
                     <Typography
-                      variant="body2"
-                      sx={{
-                        fontSize: {
-                          md: "0.675rem",
-                        },
-                      }}
+                      variant="resumenCarrito"
                     >
                       Solo vuelta
                     </Typography>
@@ -798,12 +736,7 @@ export default function KioskCart() {
                   control={<Radio />}
                   label={
                     <Typography
-                      variant="body2"
-                      sx={{
-                        fontSize: {
-                          md: "0.675rem",
-                        },
-                      }}
+                      variant="resumenCarrito"
                     >
                       Ida y vuelta
                     </Typography>
@@ -816,12 +749,7 @@ export default function KioskCart() {
                   control={<Radio />}
                   label={
                     <Typography
-                      variant="body2"
-                      sx={{
-                        fontSize: {
-                          md: "0.675rem",
-                        },
-                      }}
+                      variant="resumenCarrito"
                     >
                       Sin transporte
                     </Typography>
@@ -834,7 +762,7 @@ export default function KioskCart() {
 
         <Button
           variant="contained"
-          color="secondary"
+          color="accent"
           onClick={handleSendQuotation}
           target="_blank"
           rel="noopener noreferrer"

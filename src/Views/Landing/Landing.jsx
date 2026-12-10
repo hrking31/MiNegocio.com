@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import PropTypes from "prop-types";
 import {
   Card,
   CardContent,
@@ -7,7 +8,6 @@ import {
   Typography,
   Box,
   Tooltip,
-  useTheme,
 } from "@mui/material";
 import {
   FaTools,
@@ -18,8 +18,6 @@ import {
 } from "react-icons/fa";
 
 export default function Landing() {
-  const theme = useTheme();
-
   return (
     <Box>
       <Box
@@ -197,3 +195,9 @@ function FeatureCard({ icon, title, description }) {
     </Card>
   );
 }
+
+FeatureCard.propTypes = {
+  icon: PropTypes.node.isRequired,
+  title: PropTypes.string.isRequired,
+  description: PropTypes.string.isRequired,
+};

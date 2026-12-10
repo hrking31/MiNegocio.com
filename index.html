@@ -2,10 +2,32 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg" href="./src/assets/MiNegocio.svg" />
+    <!--
+      Los iconos del sitio viven en public/ y se sirven desde la raiz. Antes
+      esta linea apuntaba a src/assets, una ruta de desarrollo, y los cuatro
+      iconos de public/ quedaban sin conectar: el .ico y el de Apple los pedia
+      el navegador por convencion, y el de 48 no lo usaba nadie.
+      El manifest de la PWA (con los de 192 y 512) lo inyecta solo
+      vite-plugin-pwa; ver la seccion "manifest" de vite.config.js.
+    -->
+    <link rel="icon" type="image/png" href="/favicon-96x96.png" sizes="96x96" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="manifest" href="/manifest.webmanifest" />
     <title>Mi Negocio.com</title>
+    <meta name="description" content="Sistema para negocios de alquiler: catálogo, cotizaciones, cuentas de cobro y clientes." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Mi Negocio.com" />
+    <meta property="og:locale" content="es_CO" />
+    <meta property="og:url" content="https://mi-negocio-30949.web.app/" />
+    <meta property="og:title" content="Mi Negocio.com" />
+    <meta property="og:description" content="Sistema para negocios de alquiler: catálogo, cotizaciones, cuentas de cobro y clientes." />
+    <meta property="og:image" content="https://mi-negocio-30949.web.app/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Mi negocio.com: alquiler, cotizaciones y cobros en un lugar" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

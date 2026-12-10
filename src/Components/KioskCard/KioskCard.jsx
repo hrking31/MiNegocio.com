@@ -23,6 +23,7 @@ export default function KioskCard({ name, url, id }) {
             flexDirection: "column",
             height: "100%",
             borderRadius: 4,
+            ...theme.tarjetaDeCatalogo,
             transition: "transform 0.2s",
             "&:active": { transform: "scale(0.95)" },
           }}
@@ -36,9 +37,10 @@ export default function KioskCard({ name, url, id }) {
                 display: "flex",
                 height: { xs: 180, sm: 280, md: 400 },
                 objectFit: "contain",
-                backgroundColor: "#fff",
+                // Blanco fijo en ambos modos, a propósito: "superficie de
+                // producto" (ver CardEquipos), no una superficie de la UI.
+                backgroundColor: theme.palette.common.white,
                 justifyContent: "flex-start",
-                // border: "2px solid #000",
               }}
             />
             <Box
@@ -49,14 +51,13 @@ export default function KioskCard({ name, url, id }) {
                 height: { xs: 55, sm: 50, md: 70 },
                 alignItems: "center",
                 justifyContent: "center",
-                // border: "2px solid #000",
               }}
             >
               <Typography
                 variant="body1"
                 title={name}
                 sx={{
-                  color: theme.palette.custom.primary,
+                  color: theme.palette.text.primary,
                   display: "-webkit-box",
                   WebkitBoxOrient: "vertical",
                   WebkitLineClamp: 3,

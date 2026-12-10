@@ -21,7 +21,7 @@ export default function CardEquipos({ name, url, id }) {
             display: "flex",
             flexDirection: "column",
             height: { xs: 235, sm: 330, md: 470 },
-            // border: "2px solid #000",
+            ...theme.tarjetaDeCatalogo,
           }}
         >
           <CardActionArea sx={{ flexDirection: "column" }}>
@@ -33,9 +33,11 @@ export default function CardEquipos({ name, url, id }) {
                 display: "flex",
                 height: { xs: 180, sm: 280, md: 400 },
                 objectFit: "contain",
-                backgroundColor: "#fff",
+                // Blanco fijo en ambos modos, a propósito: las fotos de los
+                // equipos vienen recortadas sobre fondo blanco, así que esta
+                // es una "superficie de producto", no una superficie de la UI.
+                backgroundColor: theme.palette.common.white,
                 justifyContent: "flex-start",
-                // border: "2px solid #000",
               }}
             />
             <Box
@@ -46,14 +48,13 @@ export default function CardEquipos({ name, url, id }) {
                 height: { xs: 55, sm: 50, md: 70 },
                 alignItems: "center",
                 justifyContent: "center",
-                // border: "2px solid #000",
               }}
             >
               <Typography
                 variant="body1"
                 title={name}
                 sx={{
-                  color: theme.palette.custom.primary,
+                  color: theme.palette.text.primary,
                   display: "-webkit-box",
                   WebkitBoxOrient: "vertical",
                   WebkitLineClamp: 3,

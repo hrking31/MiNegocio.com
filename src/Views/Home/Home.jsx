@@ -1,19 +1,14 @@
 import { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import { fetchEquiposData } from "../../Store/Slices/equiposSlice";
-import { useAuth } from "../../Context/useAuth";
 import Drawer from "../../Components/Drawer/Drawer.jsx";
 import ModalDemo from "../../Components/ModalDemo/ModalDemo.jsx";
-import LoadingLogo from "../../Components/LoadingLogo/LoadingLogo";
 
+// La tienda: se ve siempre, haya o no una sesión de visitante abierta.
 export default function Home() {
   const dispatch = useDispatch();
-  const navigate = useNavigate();
   const location = useLocation();
-  const [searchParams] = useSearchParams();
-  const esVistaHome = searchParams.get("vistahome") === "si";
-  const { user, loading } = useAuth();
   const equipos = useSelector((state) => state.equipos.equipos); //solo realiza consulta al cargar la pagina
   const shouldOpen = location.state?.mostrarModal === true;
   const [open, setOpen] = useState(shouldOpen);
@@ -24,19 +19,9 @@ export default function Home() {
     }
   }, [dispatch, equipos]);
 
-  useEffect(() => {
-    if (!loading && user && !esVistaHome) {
-      navigate("/adminforms", { replace: true });
-    }
-  }, [user, loading, esVistaHome, navigate]);
-
   const handleClose = () => {
     setOpen(false);
   };
-
-  if (loading) {
-    return <LoadingLogo />;
-  }
 
   return (
     <>

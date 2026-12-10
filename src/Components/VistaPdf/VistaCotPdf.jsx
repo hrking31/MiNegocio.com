@@ -1,12 +1,20 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-import Logo from "../../assets/MiNegocio.png";
+import LogoNegocio from "../../assets/MiNegocioDocumento.png";
+import ponerMarcaDeAgua from "./marcaDeAgua";
+import { formatearMoneda } from "../../Utils/formato";
+import resumenCotizacion from "../Cotizacion/resumenCotizacion";
+
+// Los renglones de la cuenta que van destacados, más grandes y en negrita.
+const DESTACADOS = ["Subtotal", "TOTAL"];
 
 export default function generarCotizacion(values) {
   const doc = new jsPDF();
+  // Las mismas cifras del formulario y de la hoja (ver resumenCotizacion).
+  const resumen = resumenCotizacion(values);
 
   // === ENCABEZADO ===
-  doc.addImage(Logo, "PNG", 30, 8, 25, 25);
+  doc.addImage(LogoNegocio, "PNG", 30, 8, 25, 25);
 
   doc.setFontSize(9);
   doc.setTextColor(180, 180, 180);
@@ -90,41 +98,13 @@ export default function generarCotizacion(values) {
       // Espacio
       ["", "", ""],
 
-      // Subtotal
-      ["", "Subtotal", values.subtotal],
-
-      // IVA
-      [
-        `IVA`,
-        "",
-        Number(values.ivaNumero).toLocaleString("es-CO", {
-          style: "currency",
-          currency: "COP",
-        }),
-      ],
-
-      // Depósito
-      [
-        `Depósito`,
-        "",
-        Number(values.valorDeposito).toLocaleString("es-CO", {
-          style: "currency",
-          currency: "COP",
-        }),
-      ],
-
-      // Transporte
-      [
-        `Transporte`,
-        `${values.transporte}`,
-        Number(values.valorTransporte).toLocaleString("es-CO", {
-          style: "currency",
-          currency: "COP",
-        }),
-      ],
-
-      // Total
-      ["", "TOTAL", values.total],
+      ["", "Subtotal", formatearMoneda(resumen.subtotal)],
+      ["IVA", "", formatearMoneda(resumen.iva)],
+      // El depósito, entre el IVA y el transporte, siempre (pedido del dueño,
+      // 2026-11-05): suma al total y se aclara que se devuelve.
+      ["Depósito", "Se devuelve al recibir los equipos", formatearMoneda(resumen.deposito)],
+      ["Transporte", `${values.transporte ?? ""}`, formatearMoneda(resumen.transporte)],
+      ["", "TOTAL", formatearMoneda(resumen.total)],
     ],
 
     styles: {
@@ -154,21 +134,12 @@ export default function generarCotizacion(values) {
       right: 20,
     },
 
+    // Subtotal y Total, destacados. Se reconocen por el rótulo
+    // de su segunda columna y no por su posición.
     didParseCell: function (data) {
-      const rowIndex = data.row.index;
-      const itemsLength = values.items.length;
-
-      // Subtotal
-      if (rowIndex === itemsLength + 1) {
-        data.cell.styles.fontSize = 12;
-        data.cell.styles.fontStyle = "bold";
-        if (data.column.index === 1) {
-          data.cell.styles.halign = "right";
-        }
-      }
-
-      // Total
-      if (rowIndex === itemsLength + 5) {
+      if (data.section !== "body") return;
+      const desdeLosItems = data.row.index >= values.items.length;
+      if (desdeLosItems && DESTACADOS.includes(data.row.raw[1])) {
         data.cell.styles.fontSize = 12;
         data.cell.styles.fontStyle = "bold";
         if (data.column.index === 1) {
@@ -188,6 +159,8 @@ export default function generarCotizacion(values) {
     align: "center",
   });
   doc.text("BARRANQUILLA - COLOMBIA", 105, 285, { align: "center" });
+
+  ponerMarcaDeAgua(doc);
 
   // Guardar PDF
   doc.save(`${values.cotizacionId}.pdf`);

@@ -9,13 +9,24 @@ import {
   DialogActions,
   Button,
   CircularProgress,
+  Divider,
+  IconButton,
+  Paper,
+  Portal,
+  Stack,
+  Tooltip,
   useMediaQuery,
 } from "@mui/material";
 import PhotoCameraIcon from "@mui/icons-material/PhotoCamera";
+import VerifiedUserIcon from "@mui/icons-material/VerifiedUser";
+import DashboardIcon from "@mui/icons-material/Dashboard";
+import StorefrontIcon from "@mui/icons-material/Storefront";
 import PropTypes from "prop-types";
 import { useState, useRef } from "react";
-import { useTheme } from "@mui/material/styles";
+import { useTheme, alpha } from "@mui/material/styles";
 import { useDispatch } from "react-redux";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "../../Context/useAuth";
 import { setUserData } from "../../Store/Slices/userSlice";
 import { auth, db, storage } from "../Firebase/Firebase";
 import { updateProfile } from "firebase/auth";
@@ -23,19 +34,90 @@ import { doc, updateDoc } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import useSnackbar from "../../Hooks/useSnackbar";
 import AppSnackbar from "../AppSnackbar/AppSnackbar";
+import LogoCarne from "./LogoCarne";
+import PuertaCarne from "../PuertaCarne/PuertaCarne";
+import Despedida from "../PuertaCarne/Despedida";
 
-export default function HeaderUsuario({ name, photoURL, role, genero, vista, cotId }) {
+export default function HeaderUsuario({ name, photoURL, role, genero, vista, cotId, icono, descripcion, compacto, conLogo, acciones, sinIrAlMenu, conSalida }) {
   const theme = useTheme();
   const dispatch = useDispatch();
+  const navigate = useNavigate();
+  // TERMINAR TURNO = DEVOLVER EL CARNÉ (2026-11-07): la sesión se cierra solo
+  // desde el menú, tocando el carné del encabezado (`conSalida`). Pregunta
+  // primero y después la cinta se lleva el carné hacia arriba, al revés de la
+  // puerta por la que se entró. Antes era un botón de salir en el encabezado
+  // de TODAS las pantallas, y al dueño le quitaba lo lindo. Cotización y
+  // Cuenta de cobro ya no cierran sesión: se sale por "Guardar y salir".
+  const { logout } = useAuth();
+  const [preguntaSalir, setPreguntaSalir] = useState(false);
+  const [saliendo, setSaliendo] = useState(false);
   const [openModal, setOpenModal] = useState(false);
   const [selectedFile, setSelectedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState("");
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef(null);
-  const isMobile = useMediaQuery(theme.breakpoints.down("md"));
+  // 915px es el corte que usan todas las vistas para pasar a la forma de
+  // celular (el "isFullScreen" de cada una). El encabezado cambia en el mismo
+  // punto para que no queden dos formas mezcladas en la misma pantalla.
+  // La pantalla que lo contiene puede avisar que está en su forma de celular
+  // aunque el ancho diga otra cosa: es lo que pasa con el teléfono acostado,
+  // que pasa de los 915px. Si no, el encabezado se dibujaba como computador
+  // dentro de una pantalla de celular, y el botón de salir —que en celular
+  // vive acá— no aparecía por ningún lado.
+  const isMobile = useMediaQuery("(max-width:915px)") || Boolean(compacto);
   const { snackbar, showSnackbar, closeSnackbar } = useSnackbar("error");
 
   const saludo = genero === "femenino" ? "Bienvenida" : "Bienvenido";
+
+  // El carné del encabezado: en el menú es la salida; en el resto, solo marca.
+  const carne = (alto) =>
+    conSalida ? (
+      <Tooltip title="Terminar turno">
+        <Box
+          component="button"
+          type="button"
+          aria-label="Terminar turno"
+          onClick={() => setPreguntaSalir(true)}
+          sx={{
+            p: 0,
+            border: 0,
+            bgcolor: "transparent",
+            cursor: "pointer",
+            borderRadius: 1,
+            transition: "transform .15s ease",
+            "&:hover": { transform: "translateY(-2px) rotate(-3deg)" },
+            "&:focus-visible": {
+              outline: (t) => `3px solid ${t.palette.custom.accent}`,
+              outlineOffset: 2,
+            },
+          }}
+        >
+          <LogoCarne alto={alto} />
+        </Box>
+      </Tooltip>
+    ) : (
+      <LogoCarne alto={alto} />
+    );
+
+  // En la demo, el personal puede pasar a ver la tienda. En las vistas con
+  // trabajo a medio hacer no sale: ahí se termina con "Guardar y salir".
+  const conTienda = conLogo && (conSalida || !sinIrAlMenu);
+  const botonTienda = (
+    <Tooltip title="Ver la tienda">
+      <IconButton
+        aria-label="Ver la tienda"
+        onClick={() => navigate("/home")}
+        sx={{ color: isMobile ? "inherit" : "custom.accent" }}
+      >
+        <StorefrontIcon />
+      </IconButton>
+    </Tooltip>
+  );
+
+  const terminarTurno = () => {
+    setPreguntaSalir(false);
+    setSaliendo(true);
+  };
 
   const handleOpenModal = () => setOpenModal(true);
   const handleCloseModal = () => {
@@ -64,6 +146,13 @@ export default function HeaderUsuario({ name, photoURL, role, genero, vista, cot
 
       if (!currentUser)
         throw new Error("No hay un usuario autenticado activo.");
+      // El visitante de la demo no tiene cuenta donde guardar una foto.
+      if (currentUser.isAnonymous) {
+        dispatch(setUserData({ photoURL: URL.createObjectURL(selectedFile) }));
+        showSnackbar("Foto puesta solo en esta visita (es una demo).", "success");
+        handleCloseModal();
+        return;
+      }
       const storageRef = ref(storage, `avatars/${currentUser.uid}`);
       await uploadBytes(storageRef, selectedFile);
 
@@ -93,177 +182,430 @@ export default function HeaderUsuario({ name, photoURL, role, genero, vista, cot
 
   return (
     <>
-      <Box
-        sx={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          p: 1,
-          mx: "auto",
-          height: 70,
-          width: "100%",
-          maxWidth: isMobile ? 500 : 800,
-          borderRadius: isMobile ? "40px 40px 40px 40px" : "8px 40px 40px 8px",
-          bgcolor: "background.paper",
-          boxShadow: "0 4px 20px 0 rgba(0,0,0,0.04)",
-          flexShrink: 0,
-          boxSizing: "border-box",
-        }}
-      >
+      {isMobile ? (
+        /* ── CELULAR: la tarjeta va pintada con el acento ───────────── */
         <Box
-          display="flex"
-          width="100%"
-          flexDirection={isMobile ? "column" : "row"}
-          alignItems={isMobile ? "stretch" : "center"}
-          justifyContent={"space-between"}
           sx={{
-            gap: { xs: 0.3, sm: 0 },
-            px: 1.5,
+            position: "relative",
+            display: "flex",
+            alignItems: "center",
+            gap: 1.5,
+            // MÁS BAJO EN EL CELULAR: el encabezado medía 92px —un avatar de
+            // 64 con 14 de relleno— y los que se comen esos píxeles son los
+            // botones de abajo, que tienen que entrar sin scroll. Con 48 y 10
+            // baja a unos 68 y el nombre se sigue leyendo igual.
+            p: 1.25,
+            borderRadius: 2,
+            overflow: "hidden",
+            bgcolor: "custom.accent",
+            color: "custom.onAccent",
+            flexShrink: 0,
+            boxSizing: "border-box",
+            // Ocupa todo el ancho que le da la pantalla, que es el mismo del
+            // contenido que va debajo. No se sale del margen lateral de la
+            // vista: queda alineado con los botones, no pegado al borde.
+            width: "100%",
           }}
-          // border="2px solid red"
         >
+          {/* La curva del fondo: un circulo grande corrido hacia afuera, del
+              mismo color aclarado. Es decoracion, no recibe clics. */}
           <Box
-            display="flex"
-            flexDirection="column"
-            // border="2px solid red"
+            aria-hidden
+            sx={{
+              position: "absolute",
+              right: -70,
+              top: -50,
+              width: 220,
+              height: 220,
+              borderRadius: "50%",
+              bgcolor: (t) => alpha(t.palette.common.white, 0.14),
+              pointerEvents: "none",
+            }}
+          />
+
+          <Box
+            onClick={handleOpenModal}
+            sx={{
+              position: "relative",
+              cursor: "pointer",
+              flexShrink: 0,
+              "&:hover .avatar-overlay": { opacity: 1 },
+            }}
           >
-            {!isMobile && (
+            <Avatar
+              src={photoURL}
+              alt={name}
+              sx={{
+                width: 48,
+                height: 48,
+                fontSize: "1.25rem",
+                fontWeight: "bold",
+                border: (t) => `2px solid ${t.palette.common.white}`,
+              }}
+            >
+              {name ? name.charAt(0).toUpperCase() : "A"}
+            </Avatar>
+
+            <Box
+              className="avatar-overlay"
+              sx={{
+                position: "absolute",
+                inset: 0,
+                borderRadius: "50%",
+                bgcolor: "custom.veloFoto",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                color: "common.white",
+                opacity: 0,
+                transition: "opacity 0.2s ease",
+              }}
+            >
+              <PhotoCameraIcon fontSize="small" />
+            </Box>
+          </Box>
+
+          {/* DOS RENGLONES, no tres. El alto de este encabezado no lo fijaba
+              el avatar sino el texto: nombre, vista y rol apilados daban 83px
+              en el celular, y esos píxeles son de los botones de abajo, que
+              tienen que entrar sin scroll.
+
+              El rol va al lado del NOMBRE —es una etiqueta corta, no un
+              renglón, y dice quién es esa persona, no en qué pantalla está—.
+              Si el nombre es largo, el que se recorta es el nombre: el chip
+              no cede. Abajo queda solo la vista. */}
+          <Box sx={{ minWidth: 0, zIndex: 1 }}>
+            {/* 12px entre el nombre y el chip: con 6 se leían pegados. */}
+            <Stack direction="row" alignItems="center" columnGap={1.5}>
               <Typography
-                variant="subtitle2"
+                variant="h6"
+                noWrap
                 sx={{
-                  lineHeight: 1.2,
-                  textTransform: "capitalize",
-                  color: (theme) =>
-                    theme.palette.mode === "light" ? "#E2E8F0" : "#A0AEC0",
+                  color: "inherit",
+                  lineHeight: 1.15,
+                  fontWeight: 700,
+                  minWidth: 0,
+                  // En el teléfono parado (menos de 600px) el nombre se va y
+                  // queda solo el chip: quién es ya lo dice la foto de al lado.
+                  [theme.breakpoints.down("sm")]: { display: "none" },
                 }}
               >
-                {saludo || ""}
+                {name || ""}
               </Typography>
+
+              <Chip
+                icon={<VerifiedUserIcon />}
+                label={formatearNombreRol(role)}
+                size="small"
+                sx={{
+                  // Bajo y con la letra chica: comparte renglón con el nombre.
+                  height: 20,
+                  fontSize: "0.65rem",
+                  flexShrink: 0,
+                  fontWeight: 600,
+                  ...theme.chipRolSobreFranja,
+                }}
+              />
+            </Stack>
+
+            {(vista || cotId) && (
+              <Stack
+                direction="row"
+                alignItems="center"
+                flexWrap="wrap"
+                columnGap={0.75}
+                rowGap={0.25}
+                sx={{ mt: 0.25 }}
+              >
+                {vista && (
+                  <Typography
+                    variant="caption"
+                    noWrap
+                    sx={{ color: "inherit", opacity: 0.92, lineHeight: 1.3 }}
+                  >
+                    {vista}
+                  </Typography>
+                )}
+
+                {cotId && (
+                  <Typography
+                    variant="caption"
+                    noWrap
+                    sx={{ color: "inherit", opacity: 0.85 }}
+                  >
+                    {cotId}
+                  </Typography>
+                )}
+              </Stack>
             )}
-
-            <Typography
-              variant="h5"
-              sx={{
-                lineHeight: 1.1,
-                textAlign: isMobile ? "center" : "left",
-              }}
-            >
-              {name || ""}
-            </Typography>
           </Box>
 
+          {/* Al extremo, con `conLogo`, el carné (en el menú, la salida). Va
+              por encima del círculo decorativo del fondo, que si no se le
+              monta encima y se come el toque. */}
+          {conLogo && (
+            <Box sx={{ ml: "auto", flexShrink: 0, zIndex: 1, display: "flex", alignItems: "center", gap: 0.5 }}>
+              {conTienda && botonTienda}
+              {carne(44)}
+            </Box>
+          )}
+        </Box>
+      ) : (
+        /* ── COMPUTADOR: tarjeta clara con una barra de acento al costado ── */
+        <Paper
+          elevation={2}
+          sx={{
+            display: "flex",
+            alignItems: "stretch",
+            width: "100%",
+            // 900 hasta el 2026-10-22: con el logo y los botones de la vista
+            // adentro, el dueño lo pidió más ancho.
+            maxWidth: 1100,
+            mx: "auto",
+            // El mismo tratamiento que las tarjetas de Editar o Eliminar
+            // Usuarios: elevación 2 y una franja de acento al costado.
+            borderRadius: 2,
+            borderLeft: "5px solid",
+            borderColor: "custom.accent",
+            flexShrink: 0,
+            boxSizing: "border-box",
+          }}
+        >
           <Box
-            display="flex"
-            flexDirection="column"
-            alignItems={isMobile ? "center" : "flex-start"}
-            // border="2px solid red"
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              // Los bloques repartidos a lo ancho, con el mismo aire entre
+              // uno y otro (2026-10-22): antes la vista se estiraba y todo
+              // quedaba recostado a la izquierda.
+              justifyContent: "space-between",
+              gap: 2,
+              flex: 1,
+              minWidth: 0,
+              px: 2,
+              py: 1.25,
+            }}
           >
-            <Typography
-              variant="h5"
+            {/* Quien esta trabajando */}
+            <Box
               sx={{
-                lineHeight: 1.1,
+                display: "flex",
+                alignItems: "center",
+                gap: 1.5,
+                minWidth: 0,
               }}
             >
-              {vista || ""}
-            </Typography>
+              {/* LA FOTO, CUADRADA (2026-10-22): va en el cuadro donde
+                  estaba el muñequito, con su forma, y conserva el aro de
+                  acento y la cámara al pasar el mouse que tenía cuando iba
+                  redonda al otro extremo. */}
+              <Box
+                onClick={handleOpenModal}
+                sx={{
+                  position: "relative",
+                  cursor: "pointer",
+                  flexShrink: 0,
+                  // El aro de 3px va por fuera: este margen le hace lugar
+                  // para que no se lo coma el borde de la tarjeta.
+                  m: "3px",
+                  "&:hover .avatar-overlay": { opacity: 1 },
+                }}
+              >
+                <Avatar
+                  src={photoURL}
+                  alt={name}
+                  variant="rounded"
+                  sx={{
+                    width: 48,
+                    height: 48,
+                    borderRadius: 2,
+                    fontSize: "1.25rem",
+                    fontWeight: "bold",
+                    color: (t) => t.palette.custom.onAccent,
+                    bgcolor: (t) => t.palette.custom.accent,
+                    boxShadow: (t) => `0 0 0 3px ${t.palette.custom.accent}`,
+                    border: (t) => `2px solid ${t.palette.common.white}`,
+                  }}
+                >
+                  {name ? name.charAt(0).toUpperCase() : "A"}
+                </Avatar>
 
-            <Typography
-              variant="subtitle2"
+                <Box
+                  className="avatar-overlay"
+                  sx={{
+                    position: "absolute",
+                    inset: 0,
+                    borderRadius: 2,
+                    bgcolor: "custom.veloFoto",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    color: "common.white",
+                    opacity: 0,
+                    transition: "opacity 0.2s ease",
+                    border: (t) => `2px solid ${t.palette.common.white}`,
+                    boxSizing: "border-box",
+                  }}
+                >
+                  <PhotoCameraIcon fontSize="small" />
+                </Box>
+              </Box>
+
+              <Box sx={{ minWidth: 0 }}>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    display: "block",
+                    color: "text.secondary",
+                    lineHeight: 1.2,
+                    textTransform: "capitalize",
+                  }}
+                >
+                  {saludo || ""}
+                </Typography>
+                <Typography
+                  variant="h5"
+                  noWrap
+                  sx={{ lineHeight: 1.15, color: "custom.accent" }}
+                >
+                  {name || ""}
+                </Typography>
+              </Box>
+            </Box>
+
+            <Divider orientation="vertical" flexItem sx={{ my: 0.5 }} />
+
+            {/* En que pantalla esta. El icono es el mismo del boton que la
+                abre en Gestion de Operaciones, y cada vista lo pasa. */}
+            <Box
               sx={{
-                lineHeight: 1.1,
+                display: "flex",
+                alignItems: "center",
+                gap: 1.5,
+                minWidth: 0,
               }}
             >
-              {cotId || ""}
-            </Typography>
-          </Box>
+              {icono && (
+                <Box
+                  sx={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: "50%",
+                    display: "grid",
+                    placeItems: "center",
+                    bgcolor: (t) => alpha(t.palette.custom.accent, 0.12),
+                    color: "custom.accent",
+                    flexShrink: 0,
+                  }}
+                >
+                  {icono}
+                </Box>
+              )}
 
-          <Box
-            display="flex"
-            flexDirection="column"
-            alignItems={isMobile ? "center" : "flex-start"}
-            // border="2px solid red"
-          >
+              <Box sx={{ minWidth: 0 }}>
+                <Typography variant="h5" noWrap sx={{ lineHeight: 1.15 }}>
+                  {vista || ""}
+                </Typography>
+                {/* El número de cotización manda sobre la descripción: cuando
+                    hay uno, es el dato que importa de esa pantalla. */}
+                {(cotId || descripcion) && (
+                  <Typography
+                    variant="subtitle2"
+                    noWrap
+                    sx={{ color: "text.secondary", lineHeight: 1.3 }}
+                  >
+                    {cotId || descripcion}
+                  </Typography>
+                )}
+              </Box>
+            </Box>
+
+            <Divider orientation="vertical" flexItem sx={{ my: 0.5 }} />
+
             <Chip
+              icon={<VerifiedUserIcon />}
               label={formatearNombreRol(role)}
               size="small"
               variant="outlined"
-              sx={{ height: 16, fontSize: 9 }}
+              sx={{
+                flexShrink: 0,
+                fontWeight: 600,
+                borderColor: "custom.accent",
+                color: "custom.accent",
+                "& .MuiChip-icon": { fontSize: 16, color: "custom.accent" },
+              }}
             />
+
+            {/* LOS BOTONES DE LA VISTA Y EL LOGO (2026-10-22): antes iban
+                sueltos a los lados de la tarjeta. Los pasa cada vista. Van en
+                un solo bloque para que el reparto a lo ancho no los separe. */}
+            {(acciones || conLogo) && (
+              <>
+                <Divider orientation="vertical" flexItem sx={{ my: 0.5 }} />
+
+                <Stack direction="row" spacing={1} alignItems="center" sx={{ flexShrink: 0 }}>
+                  {acciones}
+
+                  {/* IR AL MENÚ, SUELTO (2026-10-22): vivía en la lista del
+                      logo y eran dos clics para volver. No va en el propio
+                      menú ni en las vistas con trabajo a medio hacer, que
+                      salen por su "Guardar y salir". */}
+                  {conLogo && !sinIrAlMenu && (
+                    <Tooltip title="Ir al menú">
+                      <IconButton onClick={() => navigate("/adminforms")} color="primary">
+                        <DashboardIcon />
+                      </IconButton>
+                    </Tooltip>
+                  )}
+
+                  {conTienda && botonTienda}
+
+                  {conLogo && carne(48)}
+                </Stack>
+              </>
+            )}
           </Box>
-        </Box>
 
-        {/* Avatar interactivo con Hover de cámara */}
-        <Box
-          onClick={handleOpenModal}
-          sx={{
-            position: "relative",
-            cursor: "pointer",
-            borderRadius: "50%",
-            "&:hover .avatar-overlay": { opacity: 1 },
-          }}
-        >
-          <Avatar
-            src={photoURL}
-            alt={name}
-            sx={{
-              width: 56,
-              height: 56,
-              fontSize: "1.4rem",
-              fontWeight: "bold",
-              color: (theme) => theme.palette.primary.contrastText,
-              bgcolor: (theme) => theme.palette.primary.main,
-              boxShadow: (theme) =>
-                `0 0 0 4px ${
-                  theme.palette.mode === "light"
-                    ? `${theme.palette.primary.main}`
-                    : `${theme.palette.secondary.light}`
-                }`,
-              border: (theme) => `2px solid ${theme.palette.primary.light}`,
-            }}
-          >
-            {name ? name.charAt(0).toUpperCase() : "A"}
-          </Avatar>
+          <AppSnackbar snackbar={snackbar} onClose={closeSnackbar} />
+        </Paper>
+      )}
 
-          <Box
-            className="avatar-overlay"
-            sx={{
-              position: "absolute",
-              top: 0,
-              left: 0,
-              width: 56,
-              height: 56,
-              borderRadius: "50%",
-              bgcolor: "rgba(0, 0, 0, 0.5)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              color: "#fff",
-              opacity: 0,
-              transition: "opacity 0.2s ease",
-              border: "2px solid #fff",
-              boxSizing: "border-box",
-            }}
-          >
-            <PhotoCameraIcon sx={{ fontSize: "1.2rem" }} />
+      {/* TERMINAR TURNO: primero se pregunta, así un toque sin querer no
+          saca a nadie de la app. */}
+      <Dialog open={preguntaSalir} onClose={() => setPreguntaSalir(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>¿Terminar turno?</DialogTitle>
+        <DialogContent>
+          <Typography color="text.secondary">
+            ¿Seguro que quieres cerrar sesión?
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button variant="outlined" onClick={() => setPreguntaSalir(false)}>
+            Seguir trabajando
+          </Button>
+          <Button variant="contained" color="error" onClick={terminarTurno}>
+            Cerrar sesión
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* La cinta se lleva el carné y, cuando sale de la pantalla, se cierra
+          la sesión: queda la puerta lista para el siguiente. */}
+      {saliendo && (
+        <Portal>
+          <Box sx={{ position: "fixed", inset: 0, zIndex: (t) => t.zIndex.modal + 1 }}>
+            <PuertaCarne modo="salida" alTerminar={logout}>
+              <Despedida nombre={name} />
+            </PuertaCarne>
           </Box>
-        </Box>
-
-        <AppSnackbar snackbar={snackbar} onClose={closeSnackbar} />
-      </Box>
+        </Portal>
+      )}
 
       {/* ================= MODAL ================= */}
-      <Dialog
-        open={openModal}
-        onClose={handleCloseModal}
-        fullWidth
-        maxWidth="xs"
-        PaperProps={{
-          sx: {
-            backgroundColor: "background.default",
-            backgroundImage: "none",
-          },
-        }}
-      >
+      {/* Sin fondo propio: el del tema (ver MuiDialog). Acá estaba escrito a
+          mano el de la PÁGINA, más oscuro, y este diálogo se veía de otro
+          color que todos los demás de la app. */}
+      <Dialog open={openModal} onClose={handleCloseModal} fullWidth maxWidth="xs">
         <DialogTitle variant="h5" gutterBottom align="center">
           Actualizar Foto de Perfil
         </DialogTitle>
@@ -308,34 +650,23 @@ export default function HeaderUsuario({ name, photoURL, role, genero, vista, cot
           </Button>
         </DialogContent>
 
-        <DialogActions
-          sx={{
-            p: 2,
-            justifyContent: "space-between",
-            flexDirection: { xs: "column", sm: "row" },
-            gap: { xs: 1.5, sm: 0 },
-            "& > :not(style) + :not(style)": {
-              marginLeft: { xs: 0, sm: 2 },
-              marginTop: { xs: 0, sm: 0 },
-            },
-          }}
-        >
+        <DialogActions sx={{ justifyContent: "center", gap: 2, px: 3, pb: 3 }}>
           <Button
             onClick={handleCloseModal}
-            variant="danger"
+            variant="contained"
+            color="error"
             disabled={uploading}
-            fullWidth
           >
             Cancelar
           </Button>
           <Button
             onClick={handleUploadAndSave}
-            variant="success"
+            variant="contained"
+            color="success"
             disabled={!selectedFile || uploading}
             startIcon={
               uploading ? <CircularProgress size={20} color="inherit" /> : null
             }
-            fullWidth
           >
             {uploading ? "Guardando..." : "Guardar Cambios"}
           </Button>
@@ -352,4 +683,19 @@ HeaderUsuario.propTypes = {
   genero: PropTypes.string,
   vista: PropTypes.string,
   cotId: PropTypes.string,
+  // El ícono del botón que abre esta vista en Gestión de Operaciones. Solo
+  // se muestra en computador.
+  icono: PropTypes.node,
+  // Una linea corta que dice para que sirve la pantalla. Solo en computador.
+  descripcion: PropTypes.string,
+  compacto: PropTypes.bool,
+  // El carné, logo de la app del personal (ver LogoCarne): al extremo
+  // derecho, en computador junto a los botones de la vista e "Ir al menú".
+  conLogo: PropTypes.bool,
+  // Solo en computador: los botones propios de la vista, junto al logo.
+  acciones: PropTypes.node,
+  // Solo en computador: saca el botón "Ir al menú" de al lado del logo.
+  sinIrAlMenu: PropTypes.bool,
+  // Solo en el menú: el carné es la salida ("Terminar turno").
+  conSalida: PropTypes.bool,
 };

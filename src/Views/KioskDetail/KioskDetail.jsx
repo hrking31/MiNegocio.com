@@ -4,7 +4,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { fetchDetailData } from "../../Store/Slices/detailSlice.js";
 import DetailGallery from "../../Components/DetailGallery/DetailGallery.jsx";
 import LoadingLogo from "../../Components/LoadingLogo/LoadingLogo.jsx";
-import { Typography, Box, Divider, useTheme, useMediaQuery, Button } from "@mui/material";
+import { Typography, Box, Divider, useMediaQuery, Button } from "@mui/material";
 import KioskProductCardDetail from "../../Components/KioskProductCardDetail/KioskProductCardDetail.jsx";
 import Footer from "../../Components/Footer/Footer.jsx";
 import useSnackbar from "../../Hooks/useSnackbar";
@@ -13,7 +13,6 @@ import AppSnackbar from "../../Components/AppSnackbar/AppSnackbar";
 export default function KioskDetail() {
   const { id } = useParams();
   const dispatch = useDispatch();
-  const theme = useTheme();
   const isFullScreen = useMediaQuery("(max-width:915px)");
   const isMobile = useMediaQuery("(max-width:1024px)");
   const navigate = useNavigate();
@@ -49,7 +48,6 @@ export default function KioskDetail() {
         overflow: isMobile ? "visible" : "hidden",
         pt: isFullScreen ? { xs: 0, sm: 0 } : 8,
         pb: isFullScreen ? { xs: 6, sm: 7 } : 0,
-        // border: "2px solid red",
       }}
     >
       <Box
@@ -59,7 +57,6 @@ export default function KioskDetail() {
           display: "flex",
           flexDirection: isMobile ? "column" : "row",
           overflow: isMobile ? "visible" : "hidden",
-          // border: "2px solid red",
         }}
       >
         <Box
@@ -70,7 +67,6 @@ export default function KioskDetail() {
             display: "flex",
             justifyContent: "center",
             overflow: isMobile ? "visible" : "hidden",
-            // border: "2px solid red",
           }}
         >
           <Box sx={{ width: "100%" }}>
@@ -91,7 +87,6 @@ export default function KioskDetail() {
             flexDirection: "column",
             justifyContent: "flex-start",
             p: 2,
-            // border: "2px solid red",
           }}
         >
           <Typography
@@ -130,7 +125,7 @@ export default function KioskDetail() {
           <Box sx={{ textAlign: "center", pb: 2 }}>
             <Button
               variant="contained"
-              color="secondary"
+              color="accent"
               onClick={() => navigate("/kioskhome")}
             >
               Ver más Equipos
@@ -138,17 +133,12 @@ export default function KioskDetail() {
           </Box>
 
           <Typography
+            variant="h5"
             sx={{
-              fontSize: "1.2rem",
-              fontWeight: "bold",
               display: "block",
               textAlign: "center",
               mt: 2,
               mb: 3,
-              color:
-                theme.palette.mode === "light"
-                  ? theme.palette.primary.main
-                  : theme.palette.secondary.light,
             }}
           >
             Contáctenos para consultar disponibilidad, tiempos de alquiler,

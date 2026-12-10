@@ -17,9 +17,10 @@ import {
   DialogActions,
   TextField,
 } from "@mui/material";
-import { Add, Remove } from "@mui/icons-material";
+import Add from "@mui/icons-material/Add";
+import Remove from "@mui/icons-material/Remove";
 import { useSelector, useDispatch } from "react-redux";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   removeFromCart,
   updateQty,
@@ -34,11 +35,23 @@ import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import PersonIcon from "@mui/icons-material/Person";
 import { Camion } from "../../Components/Camion/Camion.jsx";
 import { getFunctions, httpsCallable } from "firebase/functions";
+import { activarAppCheck } from "../../Components/Firebase/Firebase.js";
 import useSnackbar from "../../Hooks/useSnackbar";
 import AppSnackbar from "../../Components/AppSnackbar/AppSnackbar";
 import LoadingLogo from "../../Components/LoadingLogo/LoadingLogo";
+import { abrirWhatsapp, TELEFONO_EMPRESA } from "../../Utils/whatsapp";
+import { miniaturaDe } from "../../Components/CatalogoEquipos/catalogoEquipos";
 
 export default function VistaCart() {
+  // reCAPTCHA se enciende ACÁ, al entrar al carrito, y no al abrir la app: es
+  // lo único que lo necesita —crearCotizacion— y así no queda analizando en
+  // segundo plano mientras nadie pide nada. Al entrar y no al apretar Enviar
+  // para que el token esté listo mientras el cliente llena sus datos.
+  // Ver Components/Firebase/Firebase.js.
+  useEffect(() => {
+    activarAppCheck();
+  }, []);
+
   const theme = useTheme();
   const dispatch = useDispatch();
   const items = useSelector((state) => state.cart.items);
@@ -172,7 +185,7 @@ export default function VistaCart() {
   const transporte = transporteLabel[tipoTransporte || "no"];
 
   const handleEnviarPedido = () => {
-    const message = encodeURIComponent(
+    const message =
       "👋 *Hola! Quiero alquilar los siguientes equipos:*\n\n" +
         `👤 *Nombre:* ${cliente.nombre}\n` +
         `🆔 *NIT/CC:* ${cliente.identificacion}\n` +
@@ -194,22 +207,28 @@ export default function VistaCart() {
               `📅 Días: ${item.days}\n`,
           )
           .join("") +
-        "Gracias! 🙏",
-    );
+      "Gracias! 🙏";
 
-    const whatsappLink = `https://wa.me/573028446805?text=${message}`;
-    window.open(whatsappLink, "_blank");
+    // Entra a la APP instalada, no a la página wa.me. El porqué —y por qué hay
+    // que llamarlo dentro del mismo toque— está en Utils/whatsapp.js.
+    abrirWhatsapp(TELEFONO_EMPRESA, message);
   };
 
-  const handleProcesarSolicitud = async () => {
+  const handleProcesarSolicitud = () => {
     if (!validarCarrito()) return;
+
+    // Primero WhatsApp y después el servidor, no al revés. Abrir la app tiene
+    // que ocurrir dentro del mismo toque del botón: si se espera al guardado
+    // —uno o dos segundos— el celular ya no lo reconoce como algo pedido por
+    // el usuario, lo trata como ventana emergente (pide permiso) y termina
+    // abriendo WhatsApp Web en vez de la app.
+    handleEnviarPedido();
+
+    // El guardado sigue por su cuenta mientras el cliente escribe en WhatsApp.
+    // handleSendQuotation atrapa sus propios errores y avisa por snackbar, que
+    // se verá al volver a esta pestaña.
     setLoading(true);
-    try {
-      await handleSendQuotation();
-      handleEnviarPedido();
-    } finally {
-      setLoading(false);
-    }
+    handleSendQuotation().finally(() => setLoading(false));
   };
 
   if (loading) return <LoadingLogo text="Enviando solicitud..." />;
@@ -223,7 +242,6 @@ export default function VistaCart() {
         boxSizing: "border-box",
         width: "100%",
         height: "100%",
-        // border: "2px solid red",
       }}
     >
       <Box
@@ -231,7 +249,6 @@ export default function VistaCart() {
           pt: isFullScreen ? { sm: 1 } : { md: 8, lg: 9 },
           pl: { xs: 1, sm: 1.5 },
           pr: !isFullScreen ? "260px" : { xs: 1, sm: 1.5 },
-          // border: "2px solid red",
         }}
       >
         <Box
@@ -239,7 +256,6 @@ export default function VistaCart() {
             display: "flex",
             flexDirection: isFullScreen && "column-reverse",
             justifyContent: "space-between",
-            // border: "2px solid red",
           }}
         >
           <Box
@@ -247,16 +263,13 @@ export default function VistaCart() {
               display: "flex",
               justifyContent: "flex-start",
               gap: 1,
-              // border: "2px solid red",
             }}
           >
             <Camion
               cantidad={items.length}
               size={isXs ? 28 : 38}
               color={
-                theme.palette.mode === "light"
-                  ? theme.palette.primary.main
-                  : theme.palette.secondary.light
+                theme.palette.custom.accent
               }
             />
             <Typography
@@ -275,7 +288,6 @@ export default function VistaCart() {
               display: "flex",
               justifyContent: "flex-end",
               gap: 1,
-              // border: "2px solid red",
             }}
           >
             <IconButton disableRipple onClick={handleOpenDireccion}>
@@ -284,9 +296,7 @@ export default function VistaCart() {
                   fontSize="small"
                   sx={{
                     color:
-                      theme.palette.mode === "light"
-                        ? theme.palette.primary.main
-                        : theme.palette.secondary.light,
+                      theme.palette.custom.accent,
                   }}
                 />{" "}
                 {cliente.direccion?.detalle || ""}{" "}
@@ -305,9 +315,7 @@ export default function VistaCart() {
                 fontSize="small"
                 sx={{
                   color:
-                    theme.palette.mode === "light"
-                      ? theme.palette.primary.main
-                      : theme.palette.secondary.light,
+                    theme.palette.custom.accent,
                 }}
               />
             </IconButton>
@@ -333,7 +341,6 @@ export default function VistaCart() {
             display: "flex",
             alignItems: "center",
             pb: 2,
-            // border: "2px solid red",
           }}
         >
           <Checkbox
@@ -366,7 +373,6 @@ export default function VistaCart() {
               display: "flex",
               alignItems: "center",
               p: 2,
-              // border: "2px solid yellow",
             }}
           >
             <Typography variant="body1">
@@ -384,7 +390,6 @@ export default function VistaCart() {
                   height: isSmallScreen ? "100px" : "120px",
                   alignItems: "center",
                   mb: 4,
-                  // border: "2px solid blue",
                 }}
               >
                 <Box
@@ -392,7 +397,6 @@ export default function VistaCart() {
                     display: "flex",
                     alignItems: "center",
                     height: "100%",
-                    // border: "2px solid yellow",
                   }}
                 >
                   {isFullScreen && (
@@ -411,12 +415,11 @@ export default function VistaCart() {
                   )}
 
                   <img
-                    src={item.images[0].url}
+                    src={miniaturaDe(item.images[0])}
                     style={{
                       width: isSmallScreen ? "100px" : "120px",
                       height: isSmallScreen ? "100px" : "120px",
                       objectFit: "cover",
-                      // border: "2px solid red",
                     }}
                   />
                 </Box>
@@ -429,7 +432,6 @@ export default function VistaCart() {
                     width: "100%",
                     height: "100%",
                     boxSizing: "border-box",
-                    // border: "2px solid blue",
                   }}
                 >
                   <Box
@@ -441,7 +443,6 @@ export default function VistaCart() {
                       width: isFullScreen ? { xs: "100%", sm: "40%" } : "30%",
                       height: "100%",
                       pl: 2,
-                      // border: "2px solid yellow",
                     }}
                   >
                     <Typography
@@ -468,7 +469,6 @@ export default function VistaCart() {
                       gap: isSmallScreen ? 2 : 3,
                       alignItems: "center",
                       p: 2,
-                      // border: "2px solid red",
                     }}
                   >
                     <Box
@@ -478,7 +478,6 @@ export default function VistaCart() {
                         alignItems: "center",
                         mb: 1,
                         width: "100%",
-                        // border: "2px solid yellow",
                       }}
                     >
                       <Typography
@@ -496,8 +495,7 @@ export default function VistaCart() {
                           display: "flex",
                           alignItems: "center",
                           justifyContent: "space-evenly",
-                          border: "1px solid",
-                          borderRadius: 2,
+                          ...theme.marcoDeCantidad,
                         }}
                       >
                         <Button
@@ -506,23 +504,13 @@ export default function VistaCart() {
                           }
                           disabled={item.days <= 1}
                           sx={{
-                            minWidth: { xs: 28 },
-                            height: { xs: 28 },
-                            padding: 0,
-                            backgroundColor: "transparent",
-                            boxShadow: "none",
-                            "&:hover": {
-                              backgroundColor: "transparent",
-                              boxShadow: "none",
-                            },
+                            ...theme.botonDeCantidad,
                           }}
                         >
                           <Remove
                             sx={{
                               color:
-                                theme.palette.mode === "light"
-                                  ? theme.palette.primary.main
-                                  : theme.palette.secondary.light,
+                                theme.palette.custom.accent,
                             }}
                           />
                         </Button>
@@ -544,23 +532,13 @@ export default function VistaCart() {
                             handleDaysChange(item.lineId, item.days + 1)
                           }
                           sx={{
-                            minWidth: { xs: 28 },
-                            height: { xs: 28 },
-                            padding: 0,
-                            backgroundColor: "transparent",
-                            boxShadow: "none",
-                            "&:hover": {
-                              backgroundColor: "transparent",
-                              boxShadow: "none",
-                            },
+                            ...theme.botonDeCantidad,
                           }}
                         >
                           <Add
                             sx={{
                               color:
-                                theme.palette.mode === "light"
-                                  ? theme.palette.primary.main
-                                  : theme.palette.secondary.light,
+                                theme.palette.custom.accent,
                             }}
                           />
                         </Button>
@@ -574,7 +552,6 @@ export default function VistaCart() {
                         alignItems: "center",
                         mb: 1,
                         width: "100%",
-                        // border: "2px solid green",
                       }}
                     >
                       <Typography
@@ -592,8 +569,7 @@ export default function VistaCart() {
                           display: "flex",
                           alignItems: "center",
                           justifyContent: "space-evenly",
-                          border: "1px solid",
-                          borderRadius: 2,
+                          ...theme.marcoDeCantidad,
                         }}
                       >
                         <Button
@@ -602,23 +578,13 @@ export default function VistaCart() {
                           }
                           disabled={item.quantity <= 1}
                           sx={{
-                            minWidth: { xs: 28 },
-                            height: { xs: 28 },
-                            padding: 0,
-                            backgroundColor: "transparent",
-                            boxShadow: "none",
-                            "&:hover": {
-                              backgroundColor: "transparent",
-                              boxShadow: "none",
-                            },
+                            ...theme.botonDeCantidad,
                           }}
                         >
                           <Remove
                             sx={{
                               color:
-                                theme.palette.mode === "light"
-                                  ? theme.palette.primary.main
-                                  : theme.palette.secondary.light,
+                                theme.palette.custom.accent,
                             }}
                           />
                         </Button>
@@ -640,23 +606,13 @@ export default function VistaCart() {
                             handleQtyChange(item.lineId, item.quantity + 1)
                           }
                           sx={{
-                            minWidth: { xs: 28 },
-                            height: { xs: 28 },
-                            padding: 0,
-                            backgroundColor: "transparent",
-                            boxShadow: "none",
-                            "&:hover": {
-                              backgroundColor: "transparent",
-                              boxShadow: "none",
-                            },
+                            ...theme.botonDeCantidad,
                           }}
                         >
                           <Add
                             sx={{
                               color:
-                                theme.palette.mode === "light"
-                                  ? theme.palette.primary.main
-                                  : theme.palette.secondary.light,
+                                theme.palette.custom.accent,
                             }}
                           />
                         </Button>
@@ -673,11 +629,11 @@ export default function VistaCart() {
                         alignItems: "center",
                         justifyContent: "center",
                         p: 1,
-                        // border:"2px solid red"
                       }}
                     >
                       <Button
-                        variant="danger"
+                        variant="contained"
+                        color="error"
                         onClick={() => dispatch(removeFromCart(item.lineId))}
                       >
                         Eliminar
@@ -705,23 +661,14 @@ export default function VistaCart() {
           p: 2,
           pb: isFullScreen ? { xs: 9, sm: 10 } : 2,
           bgcolor: theme.palette.background.paper,
-          // border: "2px solid red",
         }}
       >
-        <Typography
-          variant="h5"
-          sx={{
-            color: theme.palette.custom.primary,
-          }}
-        >
-          Resumen del Pedido
-        </Typography>
+        <Typography variant="h5">Resumen del Pedido</Typography>
 
         <Box
           sx={{
             flex: 1,
             overflowY: "auto",
-            // border: "2px solid red"
           }}
         >
           {Object.entries(gruposPorDias).map(([days, items]) => (
@@ -729,7 +676,6 @@ export default function VistaCart() {
               key={days}
               sx={{
                 p: 1,
-                // border: "1px solid #ccc",
               }}
             >
               <Typography variant="subtitle1">
@@ -738,14 +684,9 @@ export default function VistaCart() {
 
               {items.map((item) => (
                 <Typography
-                  variant="body2"
+                  variant="resumenCarrito"
                   key={item.lineId}
-                  sx={{
-                    pl: 2,
-                    fontSize: {
-                      md: "0.675rem",
-                    },
-                  }}
+                  sx={{ pl: 2 }}
                 >
                   {item.quantity} _ {item.name}
                   {item.varianteSeleccionada
@@ -793,12 +734,7 @@ export default function VistaCart() {
                   control={<Radio />}
                   label={
                     <Typography
-                      variant="body2"
-                      sx={{
-                        fontSize: {
-                          md: "0.675rem",
-                        },
-                      }}
+                      variant="resumenCarrito"
                     >
                       Solo ida
                     </Typography>
@@ -811,12 +747,7 @@ export default function VistaCart() {
                   control={<Radio />}
                   label={
                     <Typography
-                      variant="body2"
-                      sx={{
-                        fontSize: {
-                          md: "0.675rem",
-                        },
-                      }}
+                      variant="resumenCarrito"
                     >
                       Solo vuelta
                     </Typography>
@@ -829,12 +760,7 @@ export default function VistaCart() {
                   control={<Radio />}
                   label={
                     <Typography
-                      variant="body2"
-                      sx={{
-                        fontSize: {
-                          md: "0.675rem",
-                        },
-                      }}
+                      variant="resumenCarrito"
                     >
                       Ida y vuelta
                     </Typography>
@@ -847,12 +773,7 @@ export default function VistaCart() {
                   control={<Radio />}
                   label={
                     <Typography
-                      variant="body2"
-                      sx={{
-                        fontSize: {
-                          md: "0.675rem",
-                        },
-                      }}
+                      variant="resumenCarrito"
                     >
                       Sin transporte
                     </Typography>

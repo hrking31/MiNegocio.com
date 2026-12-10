@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Avatar,
+  Badge,
   Box,
   Button,
   Chip,
   Divider,
   Fab,
   IconButton,
-  InputAdornment,
+  MenuItem,
   Pagination,
   Stack,
   Table,
@@ -18,16 +19,15 @@ import {
   TableHead,
   TableRow,
   TextField,
+  Tooltip,
   Typography,
   useMediaQuery,
   useTheme,
 } from "@mui/material";
-import { alpha } from "@mui/material/styles";
-import SearchIcon from "@mui/icons-material/Search";
 import PhoneIcon from "@mui/icons-material/Phone";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
+import DashboardIcon from "@mui/icons-material/Dashboard";
 import PersonAddAlt1Icon from "@mui/icons-material/PersonAddAlt1";
-import ClearIcon from "@mui/icons-material/Clear";
 import PersonIcon from "@mui/icons-material/Person";
 import BusinessIcon from "@mui/icons-material/Business";
 import { collection, getDocs } from "firebase/firestore";
@@ -36,14 +36,22 @@ import useSnackbar from "../../Hooks/useSnackbar";
 import AppSnackbar from "../AppSnackbar/AppSnackbar";
 import ClienteFormDialog from "./ClienteFormDialog";
 import LoadingLogo from "../LoadingLogo/LoadingLogo";
+import BuscadorFiltro from "../BuscadorFiltro/BuscadorFiltro";
+import { ESTADO_CLIENTE_INFO } from "../ClienteDetalle/facturaUtils";
+import { obtenerClientes, invalidarCopiaClientes } from "./clientesCache";
 
+// Los rótulos van en plural porque nombran un GRUPO de clientes, no el estado
+// de uno solo: por eso son aparte de ESTADO_CLIENTE_INFO. El orden es el de
+// urgencia, el mismo con el que se resume el estado de un cliente (ver
+// calcularEstadoCliente): primero lo que hay que atender hoy.
 const FILTROS = [
   { valor: "todos", label: "Todos" },
-  { valor: "inactivo", label: "Inactivos" },
-  { valor: "pendienteDespacho", label: "Pendiente despacho" },
-  { valor: "despachada", label: "Despachadas" },
-  { valor: "devolucionParcial", label: "Devolución parcial" },
+  { valor: "vencida", label: "Vencidas" },
+  { valor: "cobro", label: "En cobro" },
+  { valor: "pendiente", label: "Pendientes" },
+  { valor: "activa", label: "Activas" },
   { valor: "finalizada", label: "Finalizadas" },
+  { valor: "inactivo", label: "Inactivos" },
 ];
 
 const FILTROS_TIPO = [
@@ -52,15 +60,10 @@ const FILTROS_TIPO = [
   { valor: "empresa", label: "Empresas", icono: BusinessIcon },
 ];
 
-// El color de cada estado sale de avatarBgPorEstado (color propio, no del
-// prop `color` de MUI) para no repetir colores ya usados en otros botones.
-const ESTADO_INFO = {
-  inactivo: { label: "Inactivo" },
-  pendienteDespacho: { label: "Pendiente despacho" },
-  despachada: { label: "Despachada" },
-  devolucionParcial: { label: "Devolución parcial" },
-  finalizada: { label: "Finalizada" },
-};
+// Los nombres y los íconos de los estados vienen de facturaUtils. El color de
+// cada uno sale de avatarBgPorEstado —color propio, no el prop `color` de
+// MUI— para no repetir colores ya usados en otros botones.
+const ESTADO_INFO = ESTADO_CLIENTE_INFO;
 
 const CODIGOS_SIN_TELEFONO = ["SN", "NT", "N/A", ""];
 
@@ -73,7 +76,11 @@ const tieneTelefonoValido = (telefono) =>
   telefono && !CODIGOS_SIN_TELEFONO.includes(String(telefono).trim().toUpperCase());
 
 const TAMANO_PAGINA_MOVIL = 20;
-const TAMANO_PAGINA_PC = 9;
+// En el PC la página trae los clientes que caben enteros en la tabla, en
+// cualquier pantalla (se mide su alto, pedido del dueño, 2026-10-30); 12 es
+// solo hasta medir. Para que la cuenta sirva, cada fila es de UN renglón:
+// lo que no cabe se corta con "…" y se lee entero al pasar el mouse.
+const TAMANO_PAGINA_PC = 12;
 const ALTO_FILA = 45;
 
 export default function ListaClientes() {
@@ -85,21 +92,41 @@ export default function ListaClientes() {
   const [filtroEstado, setFiltroEstado] = useState("todos");
   const [filtroTipo, setFiltroTipo] = useState("todos");
   const [clientes, setClientes] = useState([]);
+  // Las facturas sin finalizar de cada cliente, por id. Llegan con el sello de
+  // la copia, sin lecturas de más (ver clientesCache). null: el servidor
+  // todavía no las contó nunca.
+  const [facturasAbiertas, setFacturasAbiertas] = useState(null);
+  // Los números de factura de cada cliente, para el buscador: llegan en la
+  // misma lectura. { clienteId: { facturaId: "0773" } }.
+  const [numerosFactura, setNumerosFactura] = useState({});
   const [loading, setLoading] = useState(false);
   const [pagina, setPagina] = useState(1);
+  const [filasQueCaben, setFilasQueCaben] = useState(TAMANO_PAGINA_PC);
+  const [cajaTabla, setCajaTabla] = useState(null);
   const [cantidadVisible, setCantidadVisible] = useState(TAMANO_PAGINA_MOVIL);
   const [crearClienteOpen, setCrearClienteOpen] = useState(false);
   const { snackbar, showSnackbar, closeSnackbar } = useSnackbar();
 
+  // Pasa por la copia guardada en el equipo: si nadie tocó un cliente desde la
+  // última vez, esto cuesta 1 lectura en vez de una por cada cliente. Ver
+  // clientesCache.js.
   const fetchClientes = useCallback(async () => {
     try {
       setLoading(true);
-      const querySnapshot = await getDocs(collection(db, "clientes"));
-      const lista = querySnapshot.docs.map((docSnap) => ({
-        id: docSnap.id,
-        ...docSnap.data(),
-      }));
+      const {
+        clientes: lista,
+        facturasAbiertas: abiertas,
+        numerosFactura: numeros,
+      } = await obtenerClientes(async () => {
+        const querySnapshot = await getDocs(collection(db, "clientes"));
+        return querySnapshot.docs.map((docSnap) => ({
+          id: docSnap.id,
+          ...docSnap.data(),
+        }));
+      });
       setClientes(lista);
+      setFacturasAbiertas(abiertas);
+      setNumerosFactura(numeros ?? {});
     } catch (error) {
       console.error("Error al obtener los clientes:", error);
       showSnackbar("Error al cargar la lista de clientes", "error");
@@ -108,39 +135,43 @@ export default function ListaClientes() {
     }
   }, [showSnackbar]);
 
+  // Cuando el cambio lo acaba de hacer esta pantalla, la copia se tira sin
+  // preguntar: el servidor tarda un instante en actualizar el sello, y en ese
+  // instante la copia todavía diría que no cambió nada.
+  const refrescarTrasCambio = useCallback(() => {
+    invalidarCopiaClientes();
+    return fetchClientes();
+  }, [fetchClientes]);
+
   useEffect(() => {
     fetchClientes();
   }, [fetchClientes]);
 
   const acento =
-    theme.palette.mode === "light"
-      ? theme.palette.primary.main
-      : theme.palette.secondary.light;
+    theme.palette.custom.accent;
 
-  const avatarBgPorEstado = {
-    inactivo:
-      theme.palette.mode === "light"
-        ? theme.palette.grey[400]
-        : theme.palette.grey[700],
-    // Color propio (no reutiliza warning/secondary: esos ya se usan para
-    // montones de botones/íconos/fondos del tema, sobre todo en modo oscuro).
-    pendienteDespacho: "#7E57C2",
-    despachada: theme.palette.success.main,
-    devolucionParcial: theme.palette.info.main,
-    finalizada: theme.palette.secondary.main,
-  };
+  const avatarBgPorEstado = theme.palette.custom.estadoFactura;
 
   const clientesPorTipoYBusqueda = useMemo(() => {
     const busquedaLower = busqueda.toLowerCase();
+    const numeroBuscado = busqueda.trim();
     return clientes.filter((cliente) => {
       const coincideTipo = filtroTipo === "todos" || cliente.tipo === filtroTipo;
       const nombreCompleto = obtenerNombreCompleto(cliente);
+      // También por número de factura, finalizadas incluidas, y por un pedazo
+      // ("77" encuentra la 0773).
+      const coincideFactura =
+        numeroBuscado !== "" &&
+        Object.values(numerosFactura[cliente.id] ?? {}).some((numero) =>
+          String(numero).includes(numeroBuscado),
+        );
       const coincideBusqueda =
         nombreCompleto.toLowerCase().includes(busquedaLower) ||
-        (cliente.telefono || "").toLowerCase().includes(busquedaLower);
+        (cliente.telefono || "").toLowerCase().includes(busquedaLower) ||
+        coincideFactura;
       return coincideTipo && coincideBusqueda;
     });
-  }, [clientes, busqueda, filtroTipo]);
+  }, [clientes, busqueda, filtroTipo, numerosFactura]);
 
   const filtroEstadoActivoLabel =
     filtroEstado === "todos" ? null : FILTROS.find((f) => f.valor === filtroEstado)?.label;
@@ -163,16 +194,34 @@ export default function ListaClientes() {
     setCantidadVisible(TAMANO_PAGINA_MOVIL);
   }, [busqueda, filtroEstado, filtroTipo]);
 
-  const tamanoPaginaActual = esMovil ? TAMANO_PAGINA_MOVIL : TAMANO_PAGINA_PC;
+  useEffect(() => {
+    if (!cajaTabla) return undefined;
+    const medir = () => {
+      if (!cajaTabla.clientHeight) return;
+      const encabezado = cajaTabla.querySelector("thead")?.offsetHeight ?? ALTO_FILA;
+      setFilasQueCaben(Math.max(1, Math.floor((cajaTabla.clientHeight - encabezado) / ALTO_FILA)));
+    };
+    medir();
+    const observador = new ResizeObserver(medir);
+    observador.observe(cajaTabla);
+    return () => observador.disconnect();
+  }, [cajaTabla]);
+
+  const tamanoPaginaActual = esMovil ? TAMANO_PAGINA_MOVIL : filasQueCaben;
   const totalPaginas = Math.max(1, Math.ceil(clientesFiltrados.length / tamanoPaginaActual));
   const inicioMostrado = clientesFiltrados.length === 0 ? 0 : (pagina - 1) * tamanoPaginaActual + 1;
   const finMostrado = Math.min(pagina * tamanoPaginaActual, clientesFiltrados.length);
 
   const clientesVisibles = useMemo(() => {
     if (esMovil) return clientesFiltrados.slice(0, cantidadVisible);
-    const inicio = (pagina - 1) * TAMANO_PAGINA_PC;
-    return clientesFiltrados.slice(inicio, inicio + TAMANO_PAGINA_PC);
-  }, [clientesFiltrados, esMovil, cantidadVisible, pagina]);
+    const inicio = (pagina - 1) * filasQueCaben;
+    return clientesFiltrados.slice(inicio, inicio + filasQueCaben);
+  }, [clientesFiltrados, esMovil, cantidadVisible, pagina, filasQueCaben]);
+
+  // Si al agrandar la ventana caben más y sobran páginas, vuelve a la última.
+  useEffect(() => {
+    if (pagina > totalPaginas) setPagina(totalPaginas);
+  }, [pagina, totalPaginas]);
 
   const botonAgregar = (
     <Button
@@ -182,10 +231,8 @@ export default function ListaClientes() {
       sx={{
         flexShrink: 0,
         whiteSpace: "nowrap",
-        bgcolor: acento,
-        color: theme.palette.getContrastText(acento),
-        "&:hover": { bgcolor: acento, opacity: 0.9 },
-        borderRadius: 999,
+        ...theme.botonDeColor(acento),
+        borderRadius: (theme) => theme.shape.pill,
       }}
     >
       Nuevo Cliente
@@ -193,28 +240,36 @@ export default function ListaClientes() {
   );
 
   const buscador = (
-    <TextField
+    <BuscadorFiltro
       value={busqueda}
-      onChange={(e) => setBusqueda(e.target.value)}
-      placeholder="Buscar clientes..."
-      fullWidth
-      size="small"
-      InputProps={{
-        startAdornment: (
-          <InputAdornment position="start">
-            <SearchIcon fontSize="small" />
-          </InputAdornment>
-        ),
-        endAdornment: busqueda && (
-          <InputAdornment position="end">
-            <IconButton size="small" onClick={() => setBusqueda("")} edge="end">
-              <ClearIcon fontSize="small" />
-            </IconButton>
-          </InputAdornment>
-        ),
-        sx: { borderRadius: 999 },
-      }}
+      onChange={setBusqueda}
+      placeholder="Buscar por nombre, teléfono o número de factura..."
     />
+  );
+
+  // EN CELULAR, EL MENÚ VIAJA CON EL BUSCADOR. Estaba en un botón ancho al
+  // pie, que se llevaba un renglón entero de pantalla para una acción que se
+  // usa una vez cada tanto; acá arriba ocupa el hueco que le sobra al
+  // buscador y libera ese renglón para la lista.
+  const buscadorConMenu = esMovil ? (
+    <Stack direction="row" spacing={1} alignItems="center">
+      <Box sx={{ flex: 1, minWidth: 0 }}>{buscador}</Box>
+      <Tooltip title="Menú">
+        {/* `color="primary"` y no el acento escrito a mano: es el mismo
+            botón de menú que tienen todas las vistas arriba a la derecha, y
+            su color sale del tema. */}
+        <IconButton
+          onClick={() => navigate("/adminforms")}
+          aria-label="Menú"
+          color="primary"
+          sx={{ flexShrink: 0 }}
+        >
+          <DashboardIcon />
+        </IconButton>
+      </Tooltip>
+    </Stack>
+  ) : (
+    buscador
   );
 
   const chipsEstado = (direction) =>
@@ -223,7 +278,6 @@ export default function ListaClientes() {
         const conteo = conteosPorEstado[filtro.valor] || 0;
         const colorFiltro = avatarBgPorEstado[filtro.valor];
         const colorSeleccionado = colorFiltro || acento;
-        const contraste = theme.palette.getContrastText(colorSeleccionado);
         return (
           <Chip
             key={filtro.valor}
@@ -235,22 +289,7 @@ export default function ListaClientes() {
               ) : (
                 <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ width: "100%" }}>
                   <Box component="span">{filtro.label}</Box>
-                  <Box
-                    component="span"
-                    sx={{
-                      minWidth: 20,
-                      height: 20,
-                      px: 0.75,
-                      borderRadius: 999,
-                      fontSize: 11,
-                      fontWeight: 700,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      bgcolor: seleccionado ? "rgba(255,255,255,0.3)" : "action.selected",
-                      color: seleccionado ? contraste : "text.secondary",
-                    }}
-                  >
+                  <Box component="span" sx={theme.contadorDeChip(colorSeleccionado, seleccionado)}>
                     {conteo}
                   </Box>
                 </Stack>
@@ -258,16 +297,7 @@ export default function ListaClientes() {
             }
             icon={
               colorFiltro && !seleccionado ? (
-                <Box
-                  component="span"
-                  sx={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: "50%",
-                    bgcolor: colorFiltro,
-                    ml: "10px",
-                  }}
-                />
+                <Box component="span" sx={theme.puntoDeChip(colorFiltro)} />
               ) : undefined
             }
             variant={seleccionado ? "filled" : "outlined"}
@@ -277,11 +307,7 @@ export default function ListaClientes() {
               ...(direction === "row"
                 ? {}
                 : { width: "100%", justifyContent: "flex-start", "& .MuiChip-label": { width: "100%" } }),
-              ...(seleccionado && {
-                bgcolor: colorSeleccionado,
-                color: contraste,
-                "& .MuiChip-icon": { ml: "10px" },
-              }),
+              ...(seleccionado && theme.chipElegido(colorSeleccionado)),
             }}
           />
         );
@@ -323,11 +349,7 @@ export default function ListaClientes() {
               flexShrink: 0,
               fontWeight: 600,
               ...(direction === "row" ? {} : { width: "100%", justifyContent: "flex-start" }),
-              ...(seleccionado && {
-                bgcolor: acento,
-                color: theme.palette.getContrastText(acento),
-                "& .MuiChip-icon": { color: "inherit" },
-              }),
+              ...(seleccionado && theme.chipElegido(acento)),
             }}
           />
         );
@@ -353,42 +375,15 @@ export default function ListaClientes() {
     </Typography>
   );
 
-  const renderFiltrosCombinados = (comportamiento) => (
+  // Los filtros de computador: las dos preguntas en una fila que envuelve.
+  // Acá vivía además una variante con scroll horizontal para el celular, que
+  // se borró al cambiar esos chips por dos desplegables.
+  const renderFiltrosCombinados = () => (
     <Stack
       direction="row"
       spacing={1}
       alignItems="center"
-      sx={
-        comportamiento === "scroll"
-          ? {
-              minWidth: 0,
-              overflowX: "auto",
-              pb: 1,
-              WebkitOverflowScrolling: "touch",
-              transform: "translateZ(0)",
-              scrollbarWidth: "thin",
-              scrollbarColor: `${alpha(acento, 0.4)} transparent`,
-              "&::-webkit-scrollbar": {
-                height: 6,
-              },
-              "&::-webkit-scrollbar-track": {
-                backgroundColor: "transparent",
-              },
-              "&::-webkit-scrollbar-thumb": {
-                backgroundColor: alpha(acento, 0.4),
-                borderRadius: 999,
-              },
-              "&::-webkit-scrollbar-thumb:hover": {
-                backgroundColor: alpha(acento, 0.7),
-              },
-              "@media (pointer: coarse)": {
-                scrollbarWidth: "none",
-                msOverflowStyle: "none",
-                "&::-webkit-scrollbar": { display: "none" },
-              },
-            }
-          : { flexWrap: "wrap", rowGap: 1 }
-      }
+      sx={{ flexWrap: "wrap", rowGap: 1 }}
     >
       {chipsEstado("row")}
       <Divider orientation="vertical" flexItem sx={{ flexShrink: 0, my: 0.5 }} />
@@ -396,10 +391,58 @@ export default function ListaClientes() {
     </Stack>
   );
 
+  // EN CELULAR, DOS DESPLEGABLES EN VEZ DE DIEZ PÍLDORAS. La fila de chips
+  // medía 971px contra los 328 de la pantalla: seis de los diez filtros
+  // quedaban afuera, y nada avisaba que la fila se deslizaba. Además ahí
+  // convivían dos preguntas distintas —el estado y el tipo— sin nada que las
+  // separara. Así cada una tiene su rótulo, se ve cuál está puesta y no hay
+  // nada escondido.
+  //
+  // El id en inputProps y el htmlFor del rótulo son obligatorios en todo
+  // select de la app: sin ellos el rótulo apunta a un elemento que no es el
+  // campo y el lector de pantalla no lo asocia.
+  const desplegablesFiltro = (
+    <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
+      <TextField
+        select
+        size="small"
+        label="Estado"
+        value={filtroEstado}
+        onChange={(evento) => setFiltroEstado(evento.target.value)}
+        inputProps={{ id: "filtro-estado-clientes" }}
+        InputLabelProps={{ htmlFor: "filtro-estado-clientes" }}
+        sx={{ flex: 1, minWidth: 0 }}
+      >
+        {FILTROS.map((filtro) => (
+          <MenuItem key={filtro.valor} value={filtro.valor}>
+            {filtro.label} {conteosPorEstado[filtro.valor] || 0}
+          </MenuItem>
+        ))}
+      </TextField>
+
+      <TextField
+        select
+        size="small"
+        label="Tipo"
+        value={filtroTipo}
+        onChange={(evento) => setFiltroTipo(evento.target.value)}
+        inputProps={{ id: "filtro-tipo-clientes" }}
+        InputLabelProps={{ htmlFor: "filtro-tipo-clientes" }}
+        sx={{ flex: 1, minWidth: 0 }}
+      >
+        {FILTROS_TIPO.map((filtro) => (
+          <MenuItem key={filtro.valor} value={filtro.valor}>
+            {filtro.label}
+          </MenuItem>
+        ))}
+      </TextField>
+    </Stack>
+  );
+
   const buscadorYFiltros = (
     <>
-      {buscador}
-      {renderFiltrosCombinados("scroll")}
+      {buscadorConMenu}
+      {desplegablesFiltro}
     </>
   );
 
@@ -418,7 +461,7 @@ export default function ListaClientes() {
           {buscadorYFiltros}
 
           <Stack direction="row" alignItems="center" justifyContent="space-between">
-            <Typography variant="h6" fontWeight="bold">
+            <Typography variant="h6">
               Lista de Clientes
             </Typography>
             {!loading && (
@@ -444,30 +487,55 @@ export default function ListaClientes() {
                     return (
                       <Box
                         key={cliente.id}
+                        // La tarjeta ENTERA abre la ficha: el botón "Ver
+                        // Detalles" era un objetivo de 90px en una tarjeta de
+                        // 330, y el dedo cae en cualquier parte de ella.
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`Ver detalles de ${nombreCompleto}`}
+                        onClick={() => navigate(`/vistaclientes/${cliente.id}`)}
+                        onKeyDown={(evento) => {
+                          if (evento.key === "Enter" || evento.key === " ") {
+                            evento.preventDefault();
+                            navigate(`/vistaclientes/${cliente.id}`);
+                          }
+                        }}
                         sx={{
                           p: 1.25,
-                          borderRadius: 3,
-                          bgcolor: "background.paper",
-                          border: "1px solid",
-                          borderColor: "divider",
+                          // El recuadro de toda la app (theme.recuadro).
+                          ...theme.recuadro(acento),
                           boxShadow: 1,
+                          cursor: "pointer",
+                          userSelect: "none",
+                          WebkitTapHighlightColor: "transparent",
                         }}
                       >
                         <Stack direction="row" justifyContent="space-between" alignItems="center">
                           <Stack direction="row" spacing={1.5} alignItems="center">
-                            <Avatar
-                              sx={{
-                                bgcolor: avatarBgPorEstado[cliente.estado] || avatarBgPorEstado.inactivo,
-                                width: 40,
-                                height: 40,
-                              }}
+                            {/* Las facturas sin finalizar, en el ícono: como
+                                en la ficha del cliente. Sin ninguna, no hay
+                                número. */}
+                            <Badge
+                              badgeContent={facturasAbiertas?.[cliente.id] ?? 0}
+                              color="primary"
+                              overlap="circular"
+                              anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+                              sx={{ flexShrink: 0 }}
                             >
-                              {cliente.tipo === "empresa" ? (
-                                <BusinessIcon sx={{ fontSize: 20 }} />
-                              ) : (
-                                <PersonIcon sx={{ fontSize: 20 }} />
-                              )}
-                            </Avatar>
+                              <Avatar
+                                sx={{
+                                  bgcolor: avatarBgPorEstado[cliente.estado] || avatarBgPorEstado.inactivo,
+                                  width: 40,
+                                  height: 40,
+                                }}
+                              >
+                                {cliente.tipo === "empresa" ? (
+                                  <BusinessIcon sx={{ fontSize: 20 }} />
+                                ) : (
+                                  <PersonIcon sx={{ fontSize: 20 }} />
+                                )}
+                              </Avatar>
+                            </Badge>
 
                             <Box>
                               <Typography variant="body2" fontWeight="bold">
@@ -490,42 +558,39 @@ export default function ListaClientes() {
                           </Stack>
 
                           <Chip
+                            icon={estadoInfo.Icono ? <estadoInfo.Icono /> : undefined}
                             label={estadoInfo.label}
+                            variant="estado"
                             size="small"
-                            sx={{
-                              fontWeight: "bold",
-                              textTransform: "uppercase",
-                              width: 190,
-                              fontSize: "0.7rem",
-                              justifyContent: "center",
-                              bgcolor: estadoColor,
-                              color: theme.palette.getContrastText(estadoColor),
-                            }}
+                            sx={theme.chipDeColor(estadoColor)}
                           />
                         </Stack>
 
-                        {cliente.direccion && (
+                        {/* La dirección y la flecha comparten renglón: el
+                            botón "Ver Detalles" con su línea divisoria se
+                            llevaba dos renglones enteros para decir algo que
+                            la flecha sola ya dice, y ahora la tarjeta entera
+                            es la que abre. La flecha se queda en su esquina
+                            de siempre, a la derecha. */}
+                        <Stack
+                          direction="row"
+                          alignItems="center"
+                          justifyContent="space-between"
+                          sx={{ mt: 0.75, gap: 1 }}
+                        >
                           <Typography
                             variant="caption"
                             color="text.secondary"
-                            sx={{ display: "block", mt: 0.75, pl: "52px" }}
+                            sx={{ pl: "52px", minWidth: 0 }}
                           >
-                            {cliente.direccion}
+                            {cliente.direccion || ""}
                           </Typography>
-                        )}
-
-                        <Divider sx={{ my: 0.75 }} />
-
-                        <Box sx={{ textAlign: "right" }}>
-                          <Button
-                            size="small"
-                            endIcon={<ChevronRightIcon />}
-                            sx={{ color: acento, minHeight: 0, py: 0.25 }}
-                            onClick={() => navigate(`/vistaclientes/${cliente.id}`)}
-                          >
-                            Ver Detalles
-                          </Button>
-                        </Box>
+                          <ChevronRightIcon
+                            aria-hidden
+                            fontSize="small"
+                            sx={{ color: acento, flexShrink: 0 }}
+                          />
+                        </Stack>
                       </Box>
                     );
                   })}
@@ -549,11 +614,11 @@ export default function ListaClientes() {
           onClick={() => setCrearClienteOpen(true)}
           sx={{
             position: "fixed",
-            bottom: 120,
+            // Pegado abajo, de pie y acostado: la vista ya no tiene barra
+            // inferior que librar (pedido del dueño, 2026-10-30).
+            bottom: 24,
             right: 24,
-            bgcolor: acento,
-            color: theme.palette.getContrastText(acento),
-            "&:hover": { bgcolor: acento, opacity: 0.9 },
+            ...theme.botonDeColor(acento),
           }}
         >
           <PersonAddAlt1Icon />
@@ -562,7 +627,7 @@ export default function ListaClientes() {
         <ClienteFormDialog
           open={crearClienteOpen}
           onClose={() => setCrearClienteOpen(false)}
-          onGuardado={fetchClientes}
+          onGuardado={refrescarTrasCambio}
         />
 
         <AppSnackbar snackbar={snackbar} onClose={closeSnackbar} />
@@ -599,6 +664,10 @@ export default function ListaClientes() {
           display: "flex",
           flexDirection: "column",
           overflow: "hidden",
+          // Aire arriba para que quepa el hover: el botón "Nuevo Cliente" se
+          // levanta 3px al pasar el mouse y, como este contenedor recorta lo
+          // que se sale, se le cortaba el borde de arriba.
+          pt: "6px",
         }}
       >
         {!ocultarSidebar && (
@@ -610,7 +679,7 @@ export default function ListaClientes() {
             rowGap={1}
             sx={{ mb: 1.5, flexShrink: 0 }}
           >
-            <Typography variant="h6" fontWeight="bold" sx={{ flexShrink: 0 }}>
+            <Typography variant="h6" sx={{ flexShrink: 0 }}>
               Lista de Clientes
             </Typography>
             <Box sx={{ flex: 1, minWidth: 150 }}>{buscador}</Box>
@@ -629,9 +698,9 @@ export default function ListaClientes() {
               <Box sx={{ flex: 1, minWidth: 150 }}>{buscador}</Box>
               {botonAgregar}
             </Stack>
-            {renderFiltrosCombinados("wrap")}
+            {renderFiltrosCombinados()}
             <Stack direction="row" alignItems="center" justifyContent="space-between">
-              <Typography variant="h6" fontWeight="bold">
+              <Typography variant="h6">
                 Lista de Clientes
               </Typography>
               {!loading && (
@@ -652,28 +721,36 @@ export default function ListaClientes() {
               minHeight: 0,
               display: "flex",
               flexDirection: "column",
-              borderRadius: 3,
-              border: "1px solid",
-              borderColor: "divider",
-              bgcolor: "background.paper",
+              // El recuadro de toda la app (theme.recuadro), del acento.
+              ...theme.recuadro(acento),
             }}
           >
-            <Box sx={{ flex: 1, minHeight: 0, overflow: "auto" }}>
+            <Box ref={setCajaTabla} sx={{ flex: 1, minHeight: 0, overflow: "auto" }}>
               <Table
                 stickyHeader
                 size="small"
                 sx={{
+                  tableLayout: "fixed",
                   "& .MuiTableRow-root": { height: ALTO_FILA },
+                  // Los títulos quedan fijos al bajar y llevan fondo propio:
+                  // con el degradado del recuadro no lo cortan.
+                  "& .MuiTableCell-stickyHeader": {
+                    bgcolor: "background.paper",
+                    backgroundImage: theme.degradadoRecuadro(acento),
+                  },
                   "& tbody .MuiTableCell-root": { borderBottom: "none" },
                 }}
               >
                 <TableHead>
                   <TableRow>
                     <TableCell sx={{ fontWeight: 700 }}>Nombre del Cliente</TableCell>
-                    <TableCell sx={{ fontWeight: 700 }}>Contacto</TableCell>
+                    <TableCell sx={{ fontWeight: 700, width: 160 }}>Contacto</TableCell>
                     <TableCell sx={{ fontWeight: 700 }}>Dirección</TableCell>
-                    <TableCell sx={{ fontWeight: 700 }}>Estado</TableCell>
-                    <TableCell sx={{ fontWeight: 700 }} align={ocultarSidebar ? "center" : "left"}>
+                    <TableCell sx={{ fontWeight: 700, width: 140 }}>Estado</TableCell>
+                    <TableCell sx={{ fontWeight: 700, width: 90 }} align="center">
+                      Facturas
+                    </TableCell>
+                    <TableCell sx={{ fontWeight: 700, width: 160 }} align={ocultarSidebar ? "center" : "left"}>
                       Acciones
                     </TableCell>
                   </TableRow>
@@ -681,7 +758,7 @@ export default function ListaClientes() {
                 <TableBody>
                   {clientesVisibles.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={5} align="center" sx={{ py: 4, border: 0 }}>
+                      <TableCell colSpan={6} align="center" sx={{ py: 4, border: 0 }}>
                         <Typography variant="body2" color="text.secondary">
                           No se encontraron clientes.
                         </Typography>
@@ -697,7 +774,7 @@ export default function ListaClientes() {
                     return (
                       <TableRow key={cliente.id} hover>
                         <TableCell>
-                          <Stack direction="row" spacing={1.5} alignItems="center">
+                          <Stack direction="row" spacing={1.5} alignItems="center" sx={{ minWidth: 0 }}>
                             <Avatar
                               sx={{
                                 bgcolor:
@@ -712,7 +789,7 @@ export default function ListaClientes() {
                                 <PersonIcon sx={{ fontSize: 16 }} />
                               )}
                             </Avatar>
-                            <Typography variant="body2" fontWeight="bold">
+                            <Typography variant="body2" fontWeight="bold" noWrap title={nombreCompleto}>
                               {nombreCompleto}
                             </Typography>
                           </Stack>
@@ -722,10 +799,10 @@ export default function ListaClientes() {
                           {telefonoValido ? (
                             <Stack direction="row" spacing={0.5} alignItems="center">
                               <PhoneIcon sx={{ fontSize: 14, color: "text.secondary" }} />
-                              <Typography variant="body2">{cliente.telefono}</Typography>
+                              <Typography variant="body2" noWrap>{cliente.telefono}</Typography>
                             </Stack>
                           ) : (
-                            <Typography variant="body2" color="text.secondary">
+                            <Typography variant="body2" color="text.secondary" noWrap>
                               Sin teléfono
                             </Typography>
                           )}
@@ -735,12 +812,8 @@ export default function ListaClientes() {
                           <Typography
                             variant="body2"
                             color="text.secondary"
-                            sx={{
-                              maxWidth: 220,
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
-                            }}
+                            noWrap
+                            title={cliente.direccion || undefined}
                           >
                             {cliente.direccion || "—"}
                           </Typography>
@@ -748,18 +821,19 @@ export default function ListaClientes() {
 
                         <TableCell>
                           <Chip
+                            icon={estadoInfo.Icono ? <estadoInfo.Icono /> : undefined}
                             label={estadoInfo.label}
+                            variant="estado"
                             size="small"
-                            sx={{
-                              fontWeight: "bold",
-                              textTransform: "uppercase",
-                              width: 190,
-                              fontSize: "0.7rem",
-                              justifyContent: "center",
-                              bgcolor: estadoColor,
-                              color: theme.palette.getContrastText(estadoColor),
-                            }}
+                            sx={theme.chipDeColor(estadoColor)}
                           />
+                        </TableCell>
+
+                        {/* Solo las que no están finalizadas. */}
+                        <TableCell align="center">
+                          <Typography variant="body2" fontWeight={600}>
+                            {facturasAbiertas ? facturasAbiertas[cliente.id] ?? 0 : "—"}
+                          </Typography>
                         </TableCell>
 
                         <TableCell>

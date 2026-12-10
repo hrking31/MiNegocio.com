@@ -9,8 +9,12 @@ import {
   DialogActions,
 } from "@mui/material";
 import InfoIcon from "@mui/icons-material/Info";
+import PropTypes from "prop-types";
+import { useNavigate } from "react-router-dom";
 
 export default function ModalDemo({ open, onClose }) {
+  const navigate = useNavigate();
+
   return (
     <>
       <Dialog open={open} onClose={onClose}>
@@ -29,14 +33,8 @@ export default function ModalDemo({ open, onClose }) {
           <DialogContentText component="div">
             <Box>
               <Typography variant="body1">
-                <strong>Usuario:</strong> demo@gmail.com
-              </Typography>
-
-              <Typography
-                variant="body2"
-                sx={{ mt: 2, fontStyle: "italic"}}
-              >
-                Usa esta usuario para acceder como administrador.
+                Entra como visitante, <strong>sin registro ni contraseña</strong>,
+                y usa el panel completo de administración.
               </Typography>
               <Typography
                 variant="body1"
@@ -54,11 +52,17 @@ export default function ModalDemo({ open, onClose }) {
         </DialogContent>
 
         <DialogActions>
-          <Button onClick={onClose} variant="contained" >
-            Empezar Demo
+          <Button onClick={onClose}>Ver la tienda</Button>
+          <Button onClick={() => navigate("/acceso")} variant="contained">
+            Entrar al panel
           </Button>
         </DialogActions>
       </Dialog>
     </>
   );
 }
+
+ModalDemo.propTypes = {
+  open: PropTypes.bool.isRequired,
+  onClose: PropTypes.func.isRequired,
+};

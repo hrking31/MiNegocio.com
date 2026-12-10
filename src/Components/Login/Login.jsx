@@ -1,168 +1,99 @@
-import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  Box,
-  Button,
-  Grid,
-  TextField,
-  Typography,
-  IconButton,
-  useTheme,
-} from "@mui/material";
-import PropTypes from "prop-types";
-import { FaEye, FaEyeSlash } from "react-icons/fa";
-import { useDispatch, useSelector } from "react-redux";
-import { togglePasswordVisibility } from "../../Store/Slices/passwordSlice";
+import { Box, Button, Typography } from "@mui/material";
 import { useAuth } from "../../Context/useAuth";
 import useSnackbar from "../../Hooks/useSnackbar";
 import AppSnackbar from "../AppSnackbar/AppSnackbar";
+import LogoNegocio from "../../assets/MiNegocio.svg";
 
-export default function Login({ onClose }) {
-  const theme = useTheme();
+// Vive DENTRO del carné de la puerta (ver PuertaCarne y VistaAcceso): el logo,
+// el botón de visitante y el código de barras de adorno. La demo no tiene
+// cuentas con correo y contraseña: se entra con una sesión anónima.
+//
+// El carné es blanco también en modo oscuro (es el objeto de la marca), así
+// que adentro los colores son fijos, de día.
+const TINTA = "#0F172A";
+const SUAVE = "#475569";
+const VERDE = "#7C4DFF";
 
-  const passwordVisible = useSelector((state) => state.password);
-  const passwordType = passwordVisible ? "text" : "password";
+const botonVerde = {
+  height: 46,
+  borderRadius: "8px",
+  bgcolor: VERDE,
+  color: "#FFFFFF",
+  font: '700 15px "Montserrat", sans-serif',
+  letterSpacing: ".06em",
+  boxShadow: "none",
+  "&:hover": { bgcolor: "#5E35D6", boxShadow: "none" },
+};
 
-  const dispatch = useDispatch();
-  const { login } = useAuth();
-  const [user, setUser] = useState({ email: "", password: "" });
-  const { snackbar, showSnackbar, closeSnackbar } = useSnackbar("error");
-  const [, setIsSubmitting] = useState(false);
+export default function Login() {
   const navigate = useNavigate();
+  const { entrarComoVisitante } = useAuth();
+  const { snackbar, showSnackbar, closeSnackbar } = useSnackbar("error");
 
-  const demoUser = "demo@gmail.com";
-  const demoPassword = "mi.negocio.com";
-
-  const handleChange = ({ target: { name, value } }) => {
-    if (name === "email") {
-      if (value === demoUser) {
-        setUser((prev) => ({
-          ...prev,
-          email: value,
-          password: demoPassword,
-        }));
-      } else {
-        setUser((prev) => ({
-          ...prev,
-          email: value,
-          password: "",
-        }));
-      }
-    } else {
-      setUser((prev) => ({ ...prev, [name]: value }));
-    }
-  };
-
-  const handleSubmit = async (event) => {
-    event.preventDefault();
+  const handleVisitante = async () => {
     closeSnackbar();
-    setIsSubmitting(true);
-
     try {
-      await login(user.email, user.password);
-
-      if (typeof onClose === "function") {
-        onClose();
-      }
-
+      await entrarComoVisitante();
       navigate("/adminforms");
     } catch (error) {
-      if (error.code === "auth/wrong-password") {
-        showSnackbar("Contraseña incorrecta");
-      } else if (error.code === "auth/user-not-found") {
-        showSnackbar("Usuario no registrado");
-      } else if (
-        error.code === "auth/invalid-credential" ||
-        error.code === "auth/invalid-email"
-      ) {
-        showSnackbar("Correo o contraseña incorrectos");
-      } else {
-        showSnackbar("Error al iniciar sesión. Inténtalo de nuevo.");
-      }
-    } finally {
-      setIsSubmitting(false);
+      console.error("No se pudo entrar como visitante:", error);
+      showSnackbar("No se pudo entrar a la demo. Inténtalo de nuevo.");
     }
   };
 
   return (
-    <Box
-      maxWidth={400}
-      mx="auto"
-      p={2}
-      display="flex"
-      flexDirection="column"
-      gap={2}
-      sx={{ bgcolor: "background.default" }}
-    >
-      <form onSubmit={handleSubmit}>
-        <Grid container spacing={3}>
-          <Grid item xs={12}>
-            <Typography variant="h5" sx={{ mt: 2 }}>
-              Iniciar sesión en mi cuenta
-            </Typography>
-          </Grid>
-          <Grid item xs={12}>
-            <TextField
-              type="email"
-              name="email"
-              label="Dirección de correo electrónico"
-              value={user.email}
-              onChange={handleChange}
-              autoComplete="email"
-              required
-            />
-          </Grid>
-          <Grid item xs={12}>
-            <TextField
-              type={passwordType}
-              name="password"
-              label="Contraseña"
-              value={user.password}
-              onChange={handleChange}
-              autoComplete="current-password"
-              required
-              InputProps={{
-                style: { color: theme.palette.text.primary },
-                endAdornment: (
-                  <IconButton
-                    onClick={() => dispatch(togglePasswordVisibility())}
-                  >
-                    {passwordVisible ? (
-                      <FaEyeSlash
-                        color={
-                          theme.palette.mode === "light"
-                            ? theme.palette.text.primary
-                            : theme.palette.text.secondary
-                        }
-                      />
-                    ) : (
-                      <FaEye
-                        color={
-                          theme.palette.mode === "light"
-                            ? theme.palette.text.primary
-                            : theme.palette.text.secondary
-                        }
-                      />
-                    )}
-                  </IconButton>
-                ),
-              }}
-            />
-          </Grid>
-        </Grid>
-
-        <Box sx={{ textAlign: "center", mt: 3 }}>
-          <Button type="submit" variant="success">
-            ACCESO
-          </Button>
+    <>
+      <Box sx={{ p: "14px 26px 12px", display: "grid", gap: "14px" }}>
+        {/* El logo recortado al dibujo: el archivo trae margen alrededor. */}
+        <Box
+          component="svg"
+          viewBox="0 0 100 100"
+          role="img"
+          aria-label="Mi negocio.com"
+          sx={{ justifySelf: "center", height: 88, width: "auto", display: "block", mt: "4px" }}
+        >
+          <image href={LogoNegocio} x="0" y="0" width="100" height="100" />
         </Box>
-      </form>
+
+        <Typography
+          component="h1"
+          sx={{
+            justifySelf: "center",
+            textAlign: "center",
+            font: '700 17px "Montserrat", sans-serif',
+            letterSpacing: ".02em",
+            color: TINTA,
+            mb: "4px",
+          }}
+        >
+          Acceso a la demo
+        </Typography>
+
+        <Button variant="contained" onClick={handleVisitante} sx={botonVerde}>
+          ENTRAR COMO VISITANTE
+        </Button>
+        <Typography sx={{ font: '400 12px "Open Sans", sans-serif', color: SUAVE, textAlign: "center" }}>
+          Sin registro ni contraseña. No escribas datos reales.
+        </Typography>
+      </Box>
+
+      {/* El pie del carné: un código de barras de adorno. */}
+      <Box sx={{ display: "grid", p: "6px 24px 18px" }}>
+        <Box
+          aria-hidden="true"
+          sx={{
+            width: "100%",
+            height: 26,
+            opacity: 0.8,
+            background:
+              "repeating-linear-gradient(90deg, #0F172A 0 2px, transparent 2px 4px, #0F172A 4px 7px, transparent 7px 9px, #0F172A 9px 10px, transparent 10px 14px, #0F172A 14px 17px, transparent 17px 19px)",
+            maskImage: "linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent)",
+          }}
+        />
+      </Box>
 
       <AppSnackbar snackbar={snackbar} onClose={closeSnackbar} />
-    </Box>
+    </>
   );
 }
-
-Login.propTypes = {
-  onClose: PropTypes.func,
-};

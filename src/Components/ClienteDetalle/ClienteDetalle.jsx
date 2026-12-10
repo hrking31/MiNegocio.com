@@ -1,143 +1,126 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
 import {
-  Avatar,
   Box,
   Button,
-  Chip,
   Dialog,
   DialogTitle,
   DialogContent,
   DialogContentText,
   DialogActions,
-  Divider,
-  IconButton,
-  Menu,
-  MenuItem,
   Stack,
-  Tooltip,
   Typography,
-  useMediaQuery,
   useTheme,
 } from "@mui/material";
-import { alpha } from "@mui/material/styles";
-import PhoneIcon from "@mui/icons-material/Phone";
-import PlaceIcon from "@mui/icons-material/Place";
-import ArrowBackIcon from "@mui/icons-material/ArrowBack";
-import EditIcon from "@mui/icons-material/Edit";
-import DeleteIcon from "@mui/icons-material/Delete";
-import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
-import PersonIcon from "@mui/icons-material/Person";
-import BusinessIcon from "@mui/icons-material/Business";
-import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
-import ExpandLessIcon from "@mui/icons-material/ExpandLess";
-import AddIcon from "@mui/icons-material/Add";
-import { collection, deleteDoc, doc, getDoc, getDocs, writeBatch } from "firebase/firestore";
+import HistoryIcon from "@mui/icons-material/History";
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getCountFromServer,
+  getDoc,
+  getDocs,
+  query,
+  where,
+} from "firebase/firestore";
 import { db } from "../Firebase/Firebase";
 import useSnackbar from "../../Hooks/useSnackbar";
 import AppSnackbar from "../AppSnackbar/AppSnackbar";
 import ClienteFormDialog from "../ListaClientes/ClienteFormDialog";
+import { invalidarCopiaClientes } from "../ListaClientes/clientesCache";
 import FacturaFormDialog from "./FacturaFormDialog";
+import CorregirFacturaDialog from "./CorregirFacturaDialog";
+import EntregarSaldoDialog from "./EntregarSaldoDialog";
+import RegistrarPagoEntregaDialog from "./RegistrarPagoEntregaDialog";
 import AgregarEquipoDialog from "./AgregarEquipoDialog";
+import ReporteFacturasDialog from "./ReporteFacturasDialog";
+import AbonoDialog from "./AbonoDialog";
+import SeleccionarFacturasDialog from "./SeleccionarFacturasDialog";
+import BotonesCliente from "./BotonesCliente";
+import ClienteEncabezado from "./ClienteEncabezado";
+import {
+  usePantallaCompacta,
+  usePantallaBaja,
+} from "../../Utils/pantalla";
+import FacturaCard from "./FacturaCard";
+import construirCuentaCobroDesdeFacturas from "./cuentaCobroDesdeFacturas";
+import { abrirCuentaCobro } from "../../Store/Slices/cuentacobroSlice";
 import LoadingLogo from "../LoadingLogo/LoadingLogo";
-import { normalizarPagos } from "./facturaUtils";
-
-// El estado del cliente es el mismo vocabulario que el de sus facturas
-// (el cliente toma el estado de la factura que se le crea/edita), más
-// "inactivo" para cuando todavía no tiene ninguna factura.
-const ESTADO_CLIENTE_INFO = {
-  inactivo: { label: "Inactivo" },
-  pendienteDespacho: { label: "Pendiente despacho" },
-  despachada: { label: "Despachada" },
-  devolucionParcial: { label: "Devolución parcial" },
-  finalizada: { label: "Finalizada" },
-};
-
-// Ciclo de vida de una factura creada desde la app:
-// pendienteDespacho (se facturó, equipos aún no entregados)
-//   -> despachada (todos los equipos entregados al cliente)
-//   -> devolucionParcial (devolvió algunos equipos, se quedó con otros)
-//   -> finalizada (devolvió todo, no queda nada pendiente)
-// El color de cada estado sale de avatarBgPorEstado (color propio, no del
-// prop `color` de MUI) para no repetir colores ya usados en otros botones.
-const ESTADO_FACTURA_INFO = {
-  pendienteDespacho: { label: "Pendiente despacho" },
-  despachada: { label: "Despachada" },
-  devolucionParcial: { label: "Devolución parcial" },
-  finalizada: { label: "Finalizada" },
-};
-
-const TIPO_PAGO_LABELS = {
-  total: "Pago total",
-  parcial: "Parcial",
-};
-
-const CODIGOS_SIN_TELEFONO = ["SN", "NT", "N/A", ""];
-
-const obtenerNombreCompleto = (cliente) => {
-  if (!cliente) return "";
-  if (cliente.tipo === "empresa") return cliente.razonSocial || cliente.nombreOriginal;
-  return [cliente.nombres, cliente.apellido].filter(Boolean).join(" ") || cliente.nombreOriginal;
-};
-
-const tieneTelefonoValido = (telefono) =>
-  telefono && !CODIGOS_SIN_TELEFONO.includes(String(telefono).trim().toUpperCase());
-
-const formatearMoneda = (valor) =>
-  typeof valor === "number"
-    ? valor.toLocaleString("es-CO", { style: "currency", currency: "COP" })
-    : null;
-
-const formatearFecha = (isoDate) => {
-  if (!isoDate) return null;
-  const [anio, mes, dia] = isoDate.split("-");
-  return `${dia}/${mes}/${anio}`;
-};
+import {
+  calcularEstadoCliente,
+  calcularEstadoFactura,
+  datosFactura,
+  describirMovimientosFactura,
+} from "./facturaUtils";
+import RegistrarDevolucionDialog from "../SeguimientoClientes/RegistrarDevolucionDialog";
 
 export default function ClienteDetalle() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const dispatch = useDispatch();
+  // Solo para avisar, antes de reemplazarla, si hay una cuenta de cobro a
+  // medio hacer en la sesión.
+  const itemsCuentaCobro = useSelector((state) => state.cuentacobro.value.items);
   const theme = useTheme();
-  const esMovil = useMediaQuery(theme.breakpoints.down("sm"));
-  const isFullScreen = useMediaQuery("(max-width:915px)");
-  const acento =
-    theme.palette.mode === "light"
-      ? theme.palette.primary.main
-      : theme.palette.secondary.light;
-  // Mismo fondo neutro que ya usaba el cuadro de "Total": se reutiliza acá
-  // para los renglones de equipo y de pago, así no compiten visualmente con
-  // el fondo de color de la tarjeta de la factura.
-  const panelBg = theme.palette.mode === "light" ? "#f8f9fa" : "#1e1e1e";
-  const avatarBgPorEstado = {
-    inactivo:
-      theme.palette.mode === "light" ? theme.palette.grey[400] : theme.palette.grey[700],
-    // Color propio (no reutiliza warning/secondary: esos ya se usan para
-    // montones de botones/íconos/fondos del tema, sobre todo en modo oscuro).
-    pendienteDespacho: "#7E57C2",
-    despachada: theme.palette.success.main,
-    devolucionParcial: theme.palette.info.main,
-    finalizada: theme.palette.secondary.main,
-  };
+  // El mismo corte que usan todas las vistas para pasar a la forma de celular:
+  // hasta ahí hay pie, y ahí abajo van las acciones del cliente.
+  // Angosta O baja: acostado el teléfono pasa de los 915px de ancho, y con el
+  // corte viejo el pie con los botones del cliente no se dibujaba —en
+  // computador esos botones viven dentro de la tarjeta— y quedaba sin ninguno.
+  const isFullScreen = usePantallaCompacta();
+  // EL CELULAR ACOSTADO. De alto quedan unos 390px, y entre el bloque del
+  // usuario, la tarjeta del cliente y la fila de botones no sobraba nada: la
+  // lista de facturas se quedaba sin alto y no había manera de llegar a ella.
+  // Con la pantalla así de baja, la tarjeta del cliente deja de estar fija y
+  // se desplaza junto con las facturas.
+  const altoCorto = usePantallaBaja();
+  const acento = theme.palette.custom.accent;
   const [cliente, setCliente] = useState(null);
+  // `facturas` son SIEMPRE las abiertas. Las cerradas viven aparte y solo
+  // llegan si el usuario las pide: así la cuenta del encabezado —que se arma
+  // con las abiertas— no cambia por el hecho de haber mirado el historial.
   const [facturas, setFacturas] = useState([]);
+  const [facturaEntregando, setFacturaEntregando] = useState(null);
+  // El despacho contra entrega cuyo pago se está registrando: { factura, grupo }.
+  const [pagoEntrega, setPagoEntrega] = useState(null);
+  const [facturasCerradas, setFacturasCerradas] = useState([]);
+  // Cuántas cerradas tiene, sin traerlas: lo dice el botón antes de abrirlas.
+  const [totalCerradas, setTotalCerradas] = useState(0);
+  const [cerradasCargadas, setCerradasCargadas] = useState(false);
+  const [cargandoCerradas, setCargandoCerradas] = useState(false);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [editarOpen, setEditarOpen] = useState(false);
   const [crearFacturaOpen, setCrearFacturaOpen] = useState(false);
+  const [reporteOpen, setReporteOpen] = useState(false);
+  const [abonoOpen, setAbonoOpen] = useState(false);
+  const [cuentaCobroOpen, setCuentaCobroOpen] = useState(false);
   const [facturaAgregarEquipo, setFacturaAgregarEquipo] = useState(null);
   const [facturaEditando, setFacturaEditando] = useState(null);
   const [facturaEliminando, setFacturaEliminando] = useState(null);
   const [eliminando, setEliminando] = useState(false);
-  const [menuEstadoAnchor, setMenuEstadoAnchor] = useState(null);
-  const [facturaMenuId, setFacturaMenuId] = useState(null);
-  const [facturasAbiertas, setFacturasAbiertas] = useState({});
+  // Qué se lleva por delante el borrado de ESA factura: abonos, despachos
+  // agregados, equipos con historia, el depósito ya resuelto. Vacía en la que
+  // se creó por error, que es el otro caso que se puede borrar.
+  const movimientosDeLaFactura = describirMovimientosFactura(facturaEliminando);
+  // La factura a la que se le está registrando una devolución. Es el mismo
+  // diálogo que usa Seguimiento: acá sirve para el cliente que devuelve todo
+  // ANTES de vencerse, que nunca pasa por esa pantalla.
+  const [facturaDevolucion, setFacturaDevolucion] = useState(null);
+  // Cada factura tiene 4 secciones que se muestran/ocultan por separado en
+  // móvil (pagoGeneral, equiposFactura, equiposAgregados, pagoTotal) — la
+  // clave es "{facturaId}:{seccion}". En PC todas están siempre visibles.
+  const [seccionesAbiertas, setSeccionesAbiertas] = useState({});
   const { snackbar, showSnackbar, closeSnackbar } = useSnackbar();
 
   const handleEliminarFactura = async () => {
     if (!facturaEliminando) return;
     setEliminando(true);
     try {
-      await deleteDoc(doc(db, "clientes", id, "facturas", facturaEliminando.id));
+      await deleteDoc(
+        doc(db, "clientes", id, "facturas", facturaEliminando.id),
+      );
       setFacturaEliminando(null);
       await fetchCliente(true);
       showSnackbar("Factura eliminada.", "success");
@@ -148,41 +131,24 @@ export default function ClienteDetalle() {
     }
   };
 
-  const toggleFacturaAbierta = (facturaId) =>
+  const toggleSeccion = (facturaId, seccion) => {
+    const clave = `${facturaId}:${seccion}`;
+    setSeccionesAbiertas((prev) => ({ ...prev, [clave]: !prev[clave] }));
+  };
+  const seccionAbierta = (facturaId, seccion) =>
+    Boolean(seccionesAbiertas[`${facturaId}:${seccion}`]);
+
+  // Plegar una factura entera. Todas arrancan plegadas —de un cliente con
+  // muchas facturas se ve la lista completa de un vistazo— así que lo que se
+  // guarda es cuáles se fueron abriendo.
+  const [facturasAbiertas, setFacturasAbiertas] = useState({});
+  const toggleFacturaColapsada = (facturaId) =>
     setFacturasAbiertas((prev) => ({ ...prev, [facturaId]: !prev[facturaId] }));
-
-  const handleAbrirMenuEstado = (event, facturaId) => {
-    setMenuEstadoAnchor(event.currentTarget);
-    setFacturaMenuId(facturaId);
-  };
-
-  const handleCerrarMenuEstado = () => {
-    setMenuEstadoAnchor(null);
-    setFacturaMenuId(null);
-  };
-
-  const handleCambiarEstadoFactura = async (nuevoEstado) => {
-    const facturaId = facturaMenuId;
-    handleCerrarMenuEstado();
-    try {
-      const batch = writeBatch(db);
-      batch.update(doc(db, "clientes", id, "facturas", facturaId), {
-        estado: nuevoEstado,
-      });
-      batch.update(doc(db, "clientes", id), {
-        estado: nuevoEstado,
-      });
-      await batch.commit();
-      await fetchCliente(true);
-      showSnackbar("Estado de la factura actualizado.", "success");
-    } catch (error) {
-      showSnackbar(`Error al actualizar el estado: ${error.message}`, "error");
-    }
-  };
+  const facturaColapsada = (facturaId) => !facturasAbiertas[facturaId];
 
   // silencioso=true evita el spinner de pantalla completa: se usa para
-  // refrescar datos después de una edición puntual (crear factura, cambiar
-  // estado) sin desmontar toda la vista y perder el scroll.
+  // refrescar datos después de una edición puntual (crear factura, registrar
+  // un abono) sin desmontar toda la vista y perder el scroll.
   const fetchCliente = useCallback(
     async (silencioso = false) => {
       try {
@@ -192,13 +158,53 @@ export default function ClienteDetalle() {
           setNotFound(true);
           return;
         }
-        setCliente({ id: clienteSnap.id, ...clienteSnap.data() });
+        const datosCliente = { id: clienteSnap.id, ...clienteSnap.data() };
 
-        const facturasSnap = await getDocs(collection(db, "clientes", id, "facturas"));
+        // Solo las facturas abiertas. Las cerradas —devolvió todo, no debe
+        // nada, no le sobró— son las que se van acumulando con los años y las
+        // que casi nunca se miran; se traen aparte, a pedido. Un cliente con
+        // 100 facturas viejas y 2 abiertas pasa de 101 lecturas a 4.
+        //
+        // La cuarta es el CONTEO de las cerradas, que se pide al lado. No las
+        // trae: cuenta en el servidor y devuelve un número, así que sale una
+        // lectura sean 3 o 300. Sirve para dos cosas: el botón puede decir
+        // cuántas son antes de traerlas, y si no hay ninguna ni se muestra —
+        // antes había que apretarlo para enterarse, gastando la consulta
+        // entera para recibir una lista vacía.
+        const facturasRef = collection(db, "clientes", id, "facturas");
+        const [facturasSnap, conteoCerradas] = await Promise.all([
+          getDocs(query(facturasRef, where("factura.cerrada", "==", false))),
+          getCountFromServer(query(facturasRef, where("factura.cerrada", "==", true))),
+        ]);
         const listaFacturas = facturasSnap.docs
           .map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }))
-          .sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""));
+          .sort((a, b) =>
+            (datosFactura(b).fechaCreacion || "").localeCompare(
+              datosFactura(a).fechaCreacion || "",
+            ),
+          );
+
+        // El estado del cliente es el único que se guarda, para que la lista
+        // de clientes pueda filtrar sin leer las facturas de todos. De
+        // mantenerlo al día se encarga el servidor (ver ajustarTotalesPanel y
+        // recalcularTotalesPanel en functions/index.js): esta pantalla solía
+        // corregirlo al abrirse, y esa era exactamente la falla —el estado
+        // solo se ponía al día si alguien pasaba por acá—.
+        //
+        // Se recalcula igual, pero solo para MOSTRARLO: es gratis, ya tenemos
+        // las facturas, y así el chip nunca depende de qué tan fresco esté lo
+        // guardado.
+        datosCliente.estado = calcularEstadoCliente(listaFacturas);
+
+        setCliente(datosCliente);
         setFacturas(listaFacturas);
+        setTotalCerradas(conteoCerradas.data().count);
+        // Al recargar el cliente se descartan las cerradas que se hubieran
+        // traído: si el usuario las quiere ver de nuevo, las vuelve a pedir.
+        // Mantenerlas obligaría a recargarlas también, que es justo el gasto
+        // que se está evitando.
+        setFacturasCerradas([]);
+        setCerradasCargadas(false);
       } catch (error) {
         console.error("Error al obtener el cliente:", error);
         showSnackbar("Error al cargar el cliente", "error");
@@ -213,191 +219,82 @@ export default function ClienteDetalle() {
     fetchCliente();
   }, [fetchCliente]);
 
-  // En móvil se dejan ovaladas (el look "pill" normal de un Chip). En PC se
-  // ven más cuadradas, con el dorado del tema (secondary.light, el mismo
-  // valor en claro y oscuro) pero muy tenue — "sombra" del amarillo, no un
-  // gris genérico ni el amarillo sólido de golpe.
-  const pillBg = alpha(theme.palette.secondary.light, theme.palette.mode === "light" ? 0.18 : 0.22);
-  const formaChipSx = esMovil ? {} : { borderRadius: 1 };
-  const metaPillSx = {
-    height: 22,
-    fontSize: "0.7rem",
-    fontWeight: 600,
-    borderColor: "divider",
-    ...formaChipSx,
-    ...(esMovil ? {} : { bgcolor: pillBg, border: "none" }),
+  // El historial: las facturas ya finalizadas, a pedido. Se cobran una sola vez
+  // por visita.
+  const cargarFacturasCerradas = useCallback(async () => {
+    try {
+      setCargandoCerradas(true);
+      const snap = await getDocs(
+        query(
+          collection(db, "clientes", id, "facturas"),
+          where("factura.cerrada", "==", true),
+        ),
+      );
+      setFacturasCerradas(
+        snap.docs
+          .map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }))
+          .sort((a, b) =>
+            (datosFactura(b).fechaCreacion || "").localeCompare(
+              datosFactura(a).fechaCreacion || "",
+            ),
+          ),
+      );
+      setCerradasCargadas(true);
+    } catch (error) {
+      console.error("Error al obtener las facturas finalizadas:", error);
+      showSnackbar("Error al cargar las facturas finalizadas", "error");
+    } finally {
+      setCargandoCerradas(false);
+    }
+  }, [id, showSnackbar]);
+
+  // Lo que se dibuja: las abiertas primero y, si se pidieron, el historial
+  // debajo. Ordenar todo junto por fecha mezclaría una factura cerrada de la
+  // semana pasada entre las que están en curso.
+  const facturasVisibles = useMemo(
+    () => [...facturas, ...facturasCerradas],
+    [facturas, facturasCerradas],
+  );
+
+  // Las finalizadas no entran en el reporte: ya no tienen nada pendiente que
+  // reportar. Memoizado porque ReporteFacturasDialog usa esta lista como
+  // dependencia para saber cuándo premarcar todo de nuevo, y sin esto cambia
+  // de referencia en cada render del padre. Va antes del "if (loading)": los
+  // Hooks no pueden llamarse condicionalmente.
+  const facturasParaReporte = useMemo(
+    () => facturas.filter((factura) => calcularEstadoFactura(factura) !== "finalizada"),
+    [facturas],
+  );
+
+  // LOS DOCUMENTOS —el PDF y la cuenta de cobro— también se piden de una
+  // factura finalizada (pedido del dueño, 2026-10-22): el cliente pide su
+  // factura después de devolver todo, y una finalizada puede pasarse a cuenta
+  // de cobro como constancia de lo que pagó. El abono no: ese sigue solo con
+  // las que deben algo. Las finalizadas se traen al abrir el diálogo, si
+  // todavía no se habían pedido.
+  const facturasParaDocumentos = useMemo(
+    () => [...facturasParaReporte, ...facturasCerradas],
+    [facturasParaReporte, facturasCerradas],
+  );
+  const hayFacturasParaDocumentos = facturasParaReporte.length > 0 || totalCerradas > 0;
+  const abrirConFinalizadas = async (abrir) => {
+    if (!cerradasCargadas && totalCerradas > 0) await cargarFacturasCerradas();
+    abrir(true);
   };
 
-  // Tarjeta de un equipo dentro de una factura: cantidad/nombre/subtotal
-  // arriba, días/precio/fechas como pills abajo. La misma tarjeta sirve para
-  // un equipo original o uno agregado después.
-  const renderEquipoRow = (equipo, key) => {
-    const despacho = formatearFecha(equipo.fechaDespacho);
-    const subtotalEquipo =
-      (Number(equipo.cantidad) || 0) * (Number(equipo.dias) || 0) * (Number(equipo.valor) || 0);
-    return (
-      <Box
-        key={key}
-        sx={{
-          p: 1,
-          borderRadius: 1,
-          border: "1px solid",
-          borderColor: "divider",
-        }}
-      >
-        <Stack direction="row" alignItems="center" gap={1}>
-          <Chip
-            variant={esMovil ? "outlined" : "filled"}
-            label={`×${equipo.cantidad}`}
-            size="small"
-            sx={{
-              ...metaPillSx,
-              fontWeight: "bold",
-              flexShrink: 0,
-              color: theme.palette.secondary.light,
-            }}
-          />
-          <Typography variant="body2" fontWeight="bold" sx={{ flex: 1, minWidth: 0 }}>
-            {equipo.nombre}
-          </Typography>
-          {subtotalEquipo > 0 && (
-            <Typography variant="body2" fontWeight="bold" sx={{ flexShrink: 0 }}>
-              {formatearMoneda(subtotalEquipo)}
-            </Typography>
-          )}
-        </Stack>
-        <Stack direction="row" flexWrap="wrap" gap={0.5} sx={{ mt: 0.75 }}>
-          <Chip
-            variant={esMovil ? "outlined" : "filled"}
-            size="small"
-            sx={metaPillSx}
-            label={`${equipo.dias} día${Number(equipo.dias) === 1 ? "" : "s"}`}
-          />
-          {Number(equipo.valor) > 0 && (
-            <Chip
-              variant={esMovil ? "outlined" : "filled"}
-              size="small"
-              sx={metaPillSx}
-              label={`${formatearMoneda(Number(equipo.valor))}/día`}
-            />
-          )}
-          {despacho && (
-            <Chip
-              variant={esMovil ? "outlined" : "filled"}
-              size="small"
-              sx={metaPillSx}
-              label={`Despacho ${despacho}`}
-            />
-          )}
-          {equipo.vencimientoIndefinido ? (
-            <Chip
-              variant={esMovil ? "outlined" : "filled"}
-              size="small"
-              sx={metaPillSx}
-              label="Entrega indefinida — cliente debe avisar"
-            />
-          ) : (
-            <>
-              {equipo.fechaVencimientoOriginal && (
-                <Chip
-                  size="small"
-                  color="error"
-                  sx={{ height: 22, fontSize: "0.7rem", fontWeight: "bold", ...formaChipSx }}
-                  label={`Vencido ${formatearFecha(equipo.fechaVencimientoOriginal)}`}
-                />
-              )}
-              {equipo.fechaVencimiento && (
-                <Chip
-                  variant={esMovil ? "outlined" : "filled"}
-                  size="small"
-                  sx={metaPillSx}
-                  label={`Devuelve ${formatearFecha(equipo.fechaVencimiento)}`}
-                />
-              )}
-            </>
-          )}
-        </Stack>
-      </Box>
+  // Pasar las facturas elegidas a una cuenta de cobro y abrirla para
+  // completarle el "por concepto de", que es lo único que no sale de acá. Lo
+  // que se cobra es el saldo: ver cuentaCobroDesdeFacturas.js.
+  const handleCuentaCobro = (facturasElegidas) => {
+    dispatch(
+      abrirCuentaCobro(
+        construirCuentaCobroDesdeFacturas({
+          cliente,
+          facturas: facturasElegidas,
+        }),
+      ),
     );
-  };
-
-  // Cuadro de pago de un lote de equipos (el original de la factura, o cada
-  // equipo agregado después): tipo de pago, medio(s) de pago, depósito y
-  // transporte de ESE lote puntual — no de toda la factura.
-  const renderInfoPago = ({ pagos, tipoPago, deposito, transporteTipo, transporteMonto, key }) => {
-    const tipoPagoLabel = TIPO_PAGO_LABELS[tipoPago] || null;
-    const hayTransporte = transporteTipo && transporteTipo !== "Sin transporte";
-    // El transporte siempre se muestra (aunque sea "Sin transporte"), por
-    // eso este cuadro ya no se oculta nunca.
-
-    const etiqueta = (texto) => (
-      <Typography
-        component="span"
-        sx={{
-          fontSize: "0.65rem",
-          fontWeight: 700,
-          letterSpacing: "0.04em",
-          textTransform: "uppercase",
-          color: "text.secondary",
-          mr: 0.5,
-        }}
-      >
-        {texto}
-      </Typography>
-    );
-
-    // El valor va en negrita y con el color normal del texto (no el gris
-    // apagado que hereda por default un <Typography variant="caption">).
-    const valor = (texto) => (
-      <Typography component="span" variant="body2" sx={{ fontWeight: 700, color: "text.primary" }}>
-        {texto}
-      </Typography>
-    );
-
-    return (
-      <Box
-        key={key}
-        sx={{
-          p: 1,
-          borderRadius: 1,
-          border: "1px dashed",
-          borderColor: "divider",
-        }}
-      >
-        <Stack direction="row" flexWrap="wrap" columnGap={2} rowGap={0.4} alignItems="center">
-          {tipoPagoLabel && (
-            <Box>
-              {etiqueta("Pago")} {valor(tipoPagoLabel)}
-            </Box>
-          )}
-          {pagos.length > 0 && (
-            <Box>
-              {etiqueta("Medio")}{" "}
-              {valor(
-                pagos
-                  .map((pago) =>
-                    [pago.medio, formatearMoneda(Number(pago.monto))].filter(Boolean).join(" "),
-                  )
-                  .join(" + "),
-              )}
-            </Box>
-          )}
-          {deposito > 0 && (
-            <Box>
-              {etiqueta("Depósito")} {valor(formatearMoneda(deposito))}
-            </Box>
-          )}
-          <Box>
-            {etiqueta("Transporte")}{" "}
-            {valor(
-              hayTransporte
-                ? `${transporteTipo}${transporteMonto > 0 ? ` · ${formatearMoneda(transporteMonto)}` : ""}`
-                : "Sin transporte",
-            )}
-          </Box>
-        </Stack>
-      </Box>
-    );
+    navigate("/vistacuentadecobro");
   };
 
   if (loading) {
@@ -417,495 +314,168 @@ export default function ClienteDetalle() {
     );
   }
 
-  const nombreCompleto = obtenerNombreCompleto(cliente);
-  const estadoInfo = ESTADO_CLIENTE_INFO[cliente.estado] || ESTADO_CLIENTE_INFO.inactivo;
-  const estadoColor = avatarBgPorEstado[cliente.estado] || avatarBgPorEstado.inactivo;
-  const telefonoValido = tieneTelefonoValido(cliente.telefono);
+  // Los botones del cliente en el celular: en el pie o, acostado, en una
+  // columna a la izquierda.
+  const botonesDelCliente = (forma) => (
+    <BotonesCliente
+      hayFacturasParaReporte={facturasParaReporte.length > 0}
+      hayFacturasParaDocumentos={hayFacturasParaDocumentos}
+      onVolver={() => navigate("/vistaclientes")}
+      onCrearFactura={() => setCrearFacturaOpen(true)}
+      onDescargarReporte={() => abrirConFinalizadas(setReporteOpen)}
+      onRegistrarAbono={() => setAbonoOpen(true)}
+      onPasarACuentaCobro={() => abrirConFinalizadas(setCuentaCobroOpen)}
+      onEditarCliente={() => setEditarOpen(true)}
+      {...forma}
+    />
+  );
 
   return (
-    <Box sx={{ width: "100%" }}>
-      {isFullScreen && (
-        <Button
-          startIcon={<ArrowBackIcon />}
-          onClick={() => navigate("/vistaclientes")}
-          sx={{ mb: 2, color: acento }}
-        >
-          Volver a Clientes
-        </Button>
-      )}
-
+    <Box
+      sx={{
+        // El encabezado (tarjeta del cliente + "Facturas / Crear Factura")
+        // queda fuera de cualquier scroll: solo la lista de facturas, más
+        // abajo, tiene el suyo propio.
+        width: "100%",
+        height: "100%",
+        display: "flex",
+        // Acostado, los botones del cliente van en una columna a la izquierda
+        // en vez del pie.
+        flexDirection: altoCorto ? "row" : "column",
+        columnGap: 0.5,
+        minHeight: 0,
+      }}
+    >
+      {altoCorto && botonesDelCliente({ enColumna: true })}
+      {/* CON LA PANTALLA ALTA esto es una columna y solo la lista de abajo se
+          desplaza; con el celular acostado es una sola caja que se desplaza
+          entera, tarjeta del cliente incluida. Los botones del pie quedan
+          afuera en los dos casos: son lo único que no se va con el scroll. */}
       <Box
         sx={{
-          p: 3,
-          borderRadius: 3,
-          bgcolor: "background.paper",
-          border: "1px solid",
-          borderColor: "divider",
-          boxShadow: 1,
-          mb: 3,
-          position: "relative",
+          flex: 1,
+          minHeight: 0,
+          ...(altoCorto
+            ? { overflowY: "auto" }
+            : { display: "flex", flexDirection: "column" }),
         }}
       >
-        <IconButton
-          onClick={() => setEditarOpen(true)}
-          sx={{ position: "absolute", top: 8, right: 8, color: acento }}
-        >
-          <EditIcon />
-        </IconButton>
+      {/* Los botones del cliente viven arriba o abajo según el ancho: hasta
+          915px la pantalla tiene pie y bajan ahí. */}
+      <ClienteEncabezado
+        cliente={cliente}
+        facturas={facturas}
+        cantidadFacturas={facturasVisibles.length}
+        hayFacturasParaReporte={facturasParaReporte.length > 0}
+        hayFacturasParaDocumentos={hayFacturasParaDocumentos}
+        onVolver={() => navigate("/vistaclientes")}
+        onCrearFactura={() => setCrearFacturaOpen(true)}
+        onDescargarReporte={() => abrirConFinalizadas(setReporteOpen)}
+        onRegistrarAbono={() => setAbonoOpen(true)}
+        onPasarACuentaCobro={() => abrirConFinalizadas(setCuentaCobroOpen)}
+        onEditarCliente={() => setEditarOpen(true)}
+      />
 
-        <Stack direction="row" spacing={2} alignItems="center">
-          <Avatar
-            sx={{
-              width: 56,
-              height: 56,
-              bgcolor: avatarBgPorEstado[cliente.estado] || avatarBgPorEstado.inactivo,
-            }}
-          >
-            {cliente.tipo === "empresa" ? (
-              <BusinessIcon sx={{ fontSize: 28 }} />
-            ) : (
-              <PersonIcon sx={{ fontSize: 28 }} />
-            )}
-          </Avatar>
-          <Box>
-            <Typography variant="h6" fontWeight="bold">
-              {nombreCompleto}
-            </Typography>
-            <Chip
-              label={estadoInfo.label}
-              size="small"
-              sx={{
-                fontWeight: "bold",
-                textTransform: "uppercase",
-                mt: 0.5,
-                width: 190,
-                fontSize: "0.7rem",
-                justifyContent: "center",
-                bgcolor: estadoColor,
-                color: theme.palette.getContrastText(estadoColor),
-              }}
-            />
-          </Box>
-        </Stack>
-
-        <Divider sx={{ my: 2 }} />
-
-        <Stack spacing={1}>
-          {telefonoValido ? (
-            <Stack direction="row" spacing={0.5} alignItems="center">
-              <PhoneIcon sx={{ fontSize: 18, color: "text.secondary" }} />
-              <Typography variant="body2">{cliente.telefono}</Typography>
-            </Stack>
-          ) : (
-            <Typography variant="body2" color="text.secondary">
-              Sin teléfono registrado
-            </Typography>
-          )}
-
-          {cliente.direccion && (
-            <Stack direction="row" spacing={0.5} alignItems="center">
-              <PlaceIcon sx={{ fontSize: 18, color: "text.secondary" }} />
-              <Typography variant="body2">{cliente.direccion}</Typography>
-            </Stack>
-          )}
-        </Stack>
-      </Box>
-
-      <Stack
-        direction="row"
-        alignItems="center"
-        justifyContent="space-between"
-        sx={{ mb: 2 }}
+      {/* De acá para abajo es lo único que se desplaza: la tarjeta del
+          cliente queda fija, fuera de este contenedor. Acostado el celular no
+          manda acá el scroll —lo manda la caja de afuera— o quedarían dos
+          áreas que se desplazan, una dentro de la otra. */}
+      <Box
+        sx={
+          altoCorto ? undefined : { flex: 1, minHeight: 0, overflowY: "auto" }
+        }
       >
-        <Typography variant="h6" fontWeight="bold">
-          Historial de Facturas {facturas.length}
-        </Typography>
-
-        <Button
-          startIcon={<ReceiptLongIcon />}
-          onClick={() => setCrearFacturaOpen(true)}
-          sx={{ color: acento, flexShrink: 0 }}
-        >
-          Crear Factura
-        </Button>
-      </Stack>
-
-      {facturas.length === 0 ? (
+      {facturasVisibles.length === 0 ? (
         <Typography variant="body2" color="text.secondary">
-          Este cliente no tiene facturas registradas.
+          {cerradasCargadas
+            ? "Este cliente no tiene facturas registradas."
+            : "Este cliente no tiene facturas abiertas."}
         </Typography>
       ) : (
         <Stack spacing={2}>
-          {facturas.map((factura) => {
-            const facturaEstadoInfo =
-              ESTADO_FACTURA_INFO[factura.estado] ||
-              (factura.estado ? { label: factura.estado } : { label: "Sin estado" });
-            const facturaEstadoColor =
-              avatarBgPorEstado[factura.estado] ||
-              (theme.palette.mode === "light" ? theme.palette.grey[400] : theme.palette.grey[700]);
-            // Formato viejo (migrado del Excel): transporte es un número.
-            // Formato nuevo (creado en la app): transporte es el tipo
-            // (ej. "Solo ida") y el monto vive aparte en valorTransporte.
-            const equiposSonObjetos =
-              factura.equipos?.length > 0 && typeof factura.equipos[0] === "object";
-            const transporteMonto = formatearMoneda(
-              typeof factura.transporte === "number"
-                ? factura.transporte
-                : factura.valorTransporte,
-            );
-            const transporteTipo =
-              typeof factura.transporte === "string" ? factura.transporte : null;
-            const subtotal = formatearMoneda(factura.subtotal);
-            const iva = formatearMoneda(factura.iva);
-            const deposito = formatearMoneda(factura.deposito);
-            const valorTotal = formatearMoneda(factura.valorTotal);
-            const saldoPendiente = formatearMoneda(factura.saldoPendiente ?? 0);
-            const hayColorAlerta = (factura.saldoPendiente ?? 0) > 0;
-            const fecha = formatearFecha(factura.fecha);
-            const abierta = Boolean(facturasAbiertas[factura.id]);
-            const fechaVencimiento = equiposSonObjetos
-              ? null
-              : formatearFecha(factura.fechaVencimiento) || factura.fechaVencimientoRaw;
-
-            // Equipos originales (creados con la factura) vs. agregados
-            // después con el botón "Agregar equipo" — cada lote muestra su
-            // propio pago.
-            const equiposOriginales = equiposSonObjetos
-              ? factura.equipos.filter((equipo) => !equipo.agregadoPosteriormente)
-              : [];
-            const equiposAgregados = equiposSonObjetos
-              ? factura.equipos.filter((equipo) => equipo.agregadoPosteriormente)
-              : [];
-            const pagosOriginales = normalizarPagos(
-              factura.pagos,
-              factura.modoPago,
-              factura.montoPagado,
-            );
-
-            // Depósito/transporte de TODA la factura = lo del lote original
-            // (fijo, no crece) + lo que haya traído cada equipo agregado.
-            const depositoAgregadosTotal = equiposAgregados.reduce(
-              (total, equipo) => total + (Number(equipo.deposito) || 0),
-              0,
-            );
-            const transporteAgregadosTotal = equiposAgregados.reduce(
-              (total, equipo) => total + (Number(equipo.valorTransporte) || 0),
-              0,
-            );
-            const depositoTotalFactura = (Number(factura.deposito) || 0) + depositoAgregadosTotal;
-            const transporteTotalFactura =
-              (Number(factura.valorTransporte) || 0) + transporteAgregadosTotal;
-
-            const lineasTotales = [];
-            if (subtotal) {
-              lineasTotales.push(
-                <Typography key="subtotal" variant="body2">
-                  Subtotal {subtotal}
-                </Typography>,
-              );
-            }
-            if (iva) {
-              lineasTotales.push(
-                <Typography key="iva" variant="body2">
-                  IVA (19%) {iva}
-                </Typography>,
-              );
-            }
-            if (equiposSonObjetos) {
-              if (depositoTotalFactura > 0) {
-                lineasTotales.push(
-                  <Typography key="deposito" variant="body2">
-                    Depósito {formatearMoneda(depositoTotalFactura)}
-                  </Typography>,
-                );
-              }
-              if (transporteTotalFactura > 0) {
-                lineasTotales.push(
-                  <Typography key="transporte" variant="body2">
-                    Transporte {formatearMoneda(transporteTotalFactura)}
-                  </Typography>,
-                );
-              }
-            } else {
-              if (deposito) {
-                lineasTotales.push(
-                  <Typography key="deposito" variant="body2">
-                    Depósito {deposito}
-                  </Typography>,
-                );
-              }
-              if (transporteTipo || transporteMonto) {
-                lineasTotales.push(
-                  <Typography key="transporte" variant="body2">
-                    {transporteTipo === "Sin transporte"
-                      ? "Sin transporte"
-                      : ["Transporte", transporteTipo, transporteMonto].filter(Boolean).join(" ")}
-                  </Typography>,
-                );
-              }
-            }
-
-            const chipEstado = (
-              <Chip
-                label={facturaEstadoInfo.label}
-                size="small"
-                onClick={(e) => handleAbrirMenuEstado(e, factura.id)}
-                sx={{
-                  fontWeight: "bold",
-                  textTransform: "uppercase",
-                  width: 190,
-                  fontSize: "0.7rem",
-                  justifyContent: "center",
-                  cursor: "pointer",
-                  bgcolor: facturaEstadoColor,
-                  color: theme.palette.getContrastText(facturaEstadoColor),
-                }}
-              />
-            );
-
-            const iconBtnSx = {
-              border: "1px solid",
-              borderColor: "divider",
-              borderRadius: 1,
-              p: 0.5,
-            };
-
-            const iconosFactura = (
-              <Stack direction="row" spacing={esMovil ? 1.5 : 0.75} alignItems="center">
-                {equiposSonObjetos && (
-                  <Tooltip title="Agregar equipo">
-                    <IconButton
-                      size="small"
-                      onClick={() => setFacturaAgregarEquipo(factura)}
-                      sx={{ ...iconBtnSx, color: acento }}
-                    >
-                      <AddIcon fontSize="small" />
-                    </IconButton>
-                  </Tooltip>
-                )}
-                <Tooltip title="Editar factura">
-                  <IconButton
-                    size="small"
-                    onClick={() => setFacturaEditando(factura)}
-                    sx={iconBtnSx}
-                  >
-                    <EditIcon fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-                <Tooltip title="Eliminar factura">
-                  <IconButton
-                    size="small"
-                    color="error"
-                    onClick={() => setFacturaEliminando(factura)}
-                    sx={iconBtnSx}
-                  >
-                    <DeleteIcon fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-              </Stack>
-            );
-
-            return (
-              <Box
-                key={factura.id}
-                sx={{
-                  p: 2,
-                  borderRadius: 2,
-                  bgcolor: "background.paper",
-                  border: "1px solid",
-                  borderColor: "divider",
-                }}
-              >
-                <Stack direction="row" justifyContent="space-between" alignItems="flex-start" flexWrap="wrap" rowGap={1}>
-                  <Typography fontWeight="bold">
-                    Factura {factura.numeroFactura ?? "s/n"}
-                  </Typography>
-                  {chipEstado}
-                </Stack>
-
-                <Stack
-                  direction={{ xs: "column", sm: "row" }}
-                  justifyContent="space-between"
-                  alignItems={{ xs: "flex-start", sm: "center" }}
-                  spacing={{ xs: 0.75, sm: 1 }}
-                  sx={{ mt: 1 }}
-                >
-                  {fecha && (
-                    <Typography variant="body2" color="text.secondary">
-                      Fecha despacho: {fecha}
-                    </Typography>
-                  )}
-                  {iconosFactura}
-                </Stack>
-
-                {fechaVencimiento && (
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                    Vencimiento: {fechaVencimiento}
-                  </Typography>
-                )}
-
-                {equiposSonObjetos ? (
-                  <>
-                    {equiposOriginales.length > 0 && (
-                      <Box sx={{ mt: 1.5 }}>
-                        {renderInfoPago({
-                          key: "pago-original",
-                          pagos: pagosOriginales,
-                          tipoPago: factura.tipoPago,
-                          deposito: Number(factura.deposito) || 0,
-                          transporteTipo,
-                          transporteMonto: Number(factura.valorTransporte) || 0,
-                        })}
-                        <Stack spacing={1} sx={{ mt: 1 }}>
-                          {equiposOriginales.map((equipo, index) =>
-                            renderEquipoRow(equipo, `original-${index}`),
-                          )}
-                        </Stack>
-                      </Box>
-                    )}
-
-                    {equiposAgregados.length > 0 && (
-                      <Box sx={{ mt: 2 }}>
-                        <Typography
-                          variant="overline"
-                          color="text.secondary"
-                          sx={{ display: "block", lineHeight: 1.6 }}
-                        >
-                          Equipos agregados {equiposAgregados.length}
-                        </Typography>
-                        <Stack spacing={1} sx={{ mt: 1 }}>
-                          {equiposAgregados.map((equipo, index) => (
-                            <Stack key={`agregado-${index}`} spacing={0.5}>
-                              {renderEquipoRow(equipo, `agregado-row-${index}`)}
-                              {renderInfoPago({
-                                key: `agregado-pago-${index}`,
-                                pagos: normalizarPagos(equipo.pagos, equipo.modoPago, null),
-                                tipoPago: equipo.tipoPago,
-                                deposito: Number(equipo.deposito) || 0,
-                                transporteTipo: equipo.transporte || null,
-                                transporteMonto: Number(equipo.valorTransporte) || 0,
-                              })}
-                            </Stack>
-                          ))}
-                        </Stack>
-                      </Box>
-                    )}
-                  </>
-                ) : (
-                  factura.equipos?.length > 0 && (
-                    <Box sx={{ mt: 1 }}>
-                      <Typography variant="body2" color="text.secondary">
-                        {factura.equipos.join(", ")}
-                      </Typography>
-                    </Box>
-                  )
-                )}
-
-                {(lineasTotales.length > 0 || valorTotal) &&
-                  (esMovil ? (
-                    <Box sx={{ mt: 1.5 }}>
-                      <Stack direction="row" justifyContent="flex-end" alignItems="center">
-                        <IconButton
-                          size="small"
-                          onClick={() => toggleFacturaAbierta(factura.id)}
-                          sx={{ color: acento }}
-                        >
-                          {abierta ? (
-                            <ExpandLessIcon fontSize="small" />
-                          ) : (
-                            <ExpandMoreIcon fontSize="small" />
-                          )}
-                        </IconButton>
-                      </Stack>
-                      {abierta && (
-                        <Stack spacing={1} sx={{ mt: 1 }}>
-                          {lineasTotales}
-                          <Box
-                            sx={{
-                              px: 1.5,
-                              py: 1,
-                              borderRadius: 2,
-                              boxShadow: "0 0 10px rgba(0,0,0,0.1)",
-                              bgcolor: panelBg,
-                            }}
-                          >
-                            {valorTotal && (
-                              <Typography
-                                variant="subtitle1"
-                                fontWeight="bold"
-                                sx={{ color: "secondary.dark" }}
-                              >
-                                Total {valorTotal}
-                              </Typography>
-                            )}
-                            <Typography
-                              variant="body2"
-                              fontWeight="bold"
-                              sx={{ color: hayColorAlerta ? "warning.main" : "text.secondary" }}
-                            >
-                              Saldo pendiente {saldoPendiente}
-                            </Typography>
-                          </Box>
-                        </Stack>
-                      )}
-                    </Box>
-                  ) : (
-                    <Box
-                      sx={{
-                        mt: 1.5,
-                        pt: 1.5,
-                        borderTop: "1px solid",
-                        borderColor: "divider",
-                        display: "flex",
-                        flexWrap: "wrap",
-                        justifyContent: "space-between",
-                        alignItems: "flex-end",
-                        gap: 2,
-                      }}
-                    >
-                      <Stack direction="row" spacing={2} flexWrap="wrap" alignItems="flex-end">
-                        {lineasTotales}
-                      </Stack>
-
-                      <Box
-                        sx={{
-                          px: 1.5,
-                          py: 1,
-                          borderRadius: 2,
-                          boxShadow: "0 0 10px rgba(0,0,0,0.1)",
-                          bgcolor: panelBg,
-                        }}
-                      >
-                        {valorTotal && (
-                          <Typography
-                            variant="subtitle1"
-                            fontWeight="bold"
-                            sx={{ color: "secondary.dark" }}
-                          >
-                            Total {valorTotal}
-                          </Typography>
-                        )}
-                        <Typography
-                          variant="body2"
-                          fontWeight="bold"
-                          sx={{ color: hayColorAlerta ? "warning.main" : "text.secondary" }}
-                        >
-                          Saldo pendiente {saldoPendiente}
-                        </Typography>
-                      </Box>
-                    </Box>
-                  ))}
-              </Box>
-            );
-          })}
+          {facturasVisibles.map((factura) => (
+            <FacturaCard
+              key={factura.id}
+              factura={factura}
+              facturaColapsada={facturaColapsada}
+              toggleFacturaColapsada={toggleFacturaColapsada}
+              seccionAbierta={seccionAbierta}
+              toggleSeccion={toggleSeccion}
+              onAgregarEquipo={setFacturaAgregarEquipo}
+              onRegistrarDevolucion={setFacturaDevolucion}
+              onEditar={setFacturaEditando}
+              onEliminar={setFacturaEliminando}
+              onDevolverSaldo={setFacturaEntregando}
+              onRegistrarPagoEntrega={(factura, grupo) => setPagoEntrega({ factura, grupo })}
+            />
+          ))}
         </Stack>
       )}
 
+      {/* El historial. Arriba solo están las facturas abiertas; las cerradas
+          —devolvió todo y quedó a mano— se traen solo si alguien las pide,
+          porque son las que se acumulan con los años y casi nunca se miran.
+          La cuenta del encabezado no cambia al traerlas: ahí se muestra lo que
+          el cliente tiene abierto ahora. */}
+      {/* El botón dice cuántas son porque el conteo ya vino con el cliente
+          (ver fetchCliente). Si no hay ninguna no aparece: no tiene sentido
+          ofrecer abrir una lista vacía. */}
+      {!cerradasCargadas && totalCerradas > 0 && (
+        <Box sx={{ display: "flex", justifyContent: "center", mt: 2 }}>
+          <Button
+            variant="outlined"
+            size="small"
+            startIcon={<HistoryIcon />}
+            onClick={cargarFacturasCerradas}
+            disabled={cargandoCerradas}
+          >
+            {cargandoCerradas
+              ? "Buscando..."
+              : `Ver ${totalCerradas} factura${
+                  totalCerradas === 1 ? "" : "s"
+                } finalizada${totalCerradas === 1 ? "" : "s"}`}
+          </Button>
+        </Box>
+      )}
+      </Box>
+      </Box>
+
+      {/* EL PIE, hasta 915px: las acciones del cliente ocupan el renglón que
+          antes tenían MENU y CERRAR SESION. Ahí abajo es donde llega el
+          pulgar, y arriba, en la esquina de la tarjeta, era el peor lugar
+          para tocar de todos. Se dibujan acá y no en la vista porque acá
+          viven los diálogos que abren. */}
+      {isFullScreen && !altoCorto && (
+        // El mismo aire arriba y abajo: la fila queda centrada en su franja.
+        // Son 5px y no 12 porque los botones de acá abajo son los grandes, de
+        // 44: entre los dos suman los mismos 54px de franja que antes.
+        <Box
+          sx={{
+            py: 0.625,
+            flexShrink: 0,
+            display: "flex",
+            alignItems: "center",
+          }}
+        >
+          {botonesDelCliente({ repartidos: true })}
+        </Box>
+      )}
+
+      {/* Editar o eliminar al cliente cambia lo que muestra la lista, así que
+          se tira su copia guardada. El servidor también lo sella, pero tarda
+          un instante y para entonces el usuario ya puede estar de vuelta en la
+          lista. */}
       <ClienteFormDialog
         open={editarOpen}
         onClose={() => setEditarOpen(false)}
-        onGuardado={fetchCliente}
-        onEliminado={() => navigate("/vistaclientes")}
+        onGuardado={() => {
+          invalidarCopiaClientes();
+          return fetchCliente();
+        }}
+        onEliminado={() => {
+          invalidarCopiaClientes();
+          navigate("/vistaclientes");
+        }}
         cliente={cliente}
       />
 
@@ -916,7 +486,64 @@ export default function ClienteDetalle() {
         onGuardado={() => fetchCliente(true)}
       />
 
-      <FacturaFormDialog
+      <EntregarSaldoDialog
+        open={Boolean(facturaEntregando)}
+        onClose={() => setFacturaEntregando(null)}
+        cliente={cliente}
+        factura={facturaEntregando}
+        // Las abiertas alcanzan: una cerrada no debe nada, así que no hay
+        // contra qué cruzar.
+        facturas={facturas}
+        onEntregado={() => fetchCliente(true)}
+      />
+
+      <RegistrarPagoEntregaDialog
+        open={Boolean(pagoEntrega)}
+        onClose={() => setPagoEntrega(null)}
+        cliente={cliente}
+        factura={pagoEntrega?.factura}
+        grupo={pagoEntrega?.grupo}
+        onGuardado={() => fetchCliente(true)}
+      />
+
+      <ReporteFacturasDialog
+        open={reporteOpen}
+        onClose={() => setReporteOpen(false)}
+        cliente={cliente}
+        facturas={facturasParaDocumentos}
+      />
+
+      {/* Todas menos las finalizadas: el diálogo se queda solo con las que
+          tienen saldo, que son las únicas que pueden recibir parte del
+          abono. */}
+      <AbonoDialog
+        open={abonoOpen}
+        onClose={() => setAbonoOpen(false)}
+        cliente={cliente}
+        facturas={facturasParaReporte}
+        onAbonado={() => fetchCliente(true)}
+      />
+
+      <SeleccionarFacturasDialog
+        open={cuentaCobroOpen}
+        onClose={() => setCuentaCobroOpen(false)}
+        facturas={facturasParaDocumentos}
+        titulo="Pasar a cuenta de cobro"
+        descripcion="Elegí qué facturas se cobran. Se copian los equipos y el resumen; el total a cancelar es el saldo pendiente."
+        aviso={
+          itemsCuentaCobro.length > 0
+            ? "Hay una cuenta de cobro a medio hacer: se va a reemplazar."
+            : undefined
+        }
+        textoVacio="Este cliente no tiene facturas para pasar a cuenta de cobro."
+        textoConfirmar="Pasar a cuenta de cobro"
+        onConfirmar={handleCuentaCobro}
+      />
+
+      {/* Corregir una factura ya cargada: solo el administrador llega hasta
+          acá (ver FacturaCard). El formulario de arriba quedó solo para
+          crearlas. */}
+      <CorregirFacturaDialog
         open={Boolean(facturaEditando)}
         onClose={() => setFacturaEditando(null)}
         cliente={cliente}
@@ -929,45 +556,75 @@ export default function ClienteDetalle() {
         onClose={() => setFacturaAgregarEquipo(null)}
         cliente={cliente}
         factura={facturaAgregarEquipo}
+        facturas={facturas}
         onAgregado={() => fetchCliente(true)}
       />
 
-      <Dialog open={Boolean(facturaEliminando)} onClose={() => setFacturaEliminando(null)}>
+      <Dialog
+        open={Boolean(facturaEliminando)}
+        onClose={() => setFacturaEliminando(null)}
+      >
         <DialogTitle sx={{ color: acento }}>Eliminar factura</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            ¿Seguro que querés eliminar la factura{" "}
-            {facturaEliminando?.numeroFactura ?? "s/n"}? Esta acción no se puede deshacer.
+            ¿Seguro que quieres eliminar la factura{" "}
+            <strong>{datosFactura(facturaEliminando).numeroFactura ?? "s/n"}</strong>?
           </DialogContentText>
+          <DialogContentText>Esta acción no se puede deshacer.</DialogContentText>
+
+          {/* Solo se borran dos: la creada por error —que no tiene nada
+              encima— y la FINALIZADA. La primera se va sin llevarse nada y no
+              necesita aviso; la segunda arrastra los abonos, los despachos
+              agregados y la historia de cada equipo, y eso hay que decirlo
+              con el detalle a la vista para que la decisión se tome sabiendo.
+
+              Antes se preguntaba por la lista a secas: una lista vacía cuenta
+              como "sí" y el aviso salía también en la factura recién creada,
+              con la frase colgando sin nada detrás. */}
+          {movimientosDeLaFactura.length > 0 && (
+            <DialogContentText sx={{ mt: 1.5, color: "error.main" }}>
+              ⚠️ Esta factura ya está <strong>finalizada</strong>. Al eliminarla,
+              también se eliminarán{" "}
+              <strong>{movimientosDeLaFactura.join(", ")}</strong> asociados a la
+              factura.
+            </DialogContentText>
+          )}
         </DialogContent>
         <DialogActions sx={{ justifyContent: "center", gap: 2, px: 3, pb: 3 }}>
-          <Button onClick={() => setFacturaEliminando(null)} disabled={eliminando}>
+          <Button
+            onClick={() => setFacturaEliminando(null)}
+            disabled={eliminando}
+            // Sin variant sale como texto plano, sin borde: al lado del rojo
+            // de eliminar no parece un boton. "outlined" es la accion neutra
+            // del tema (ver MuiButton).
+            variant="outlined"
+          >
             Cancelar
           </Button>
-          <Button variant="danger" onClick={handleEliminarFactura} disabled={eliminando}>
+          <Button
+            variant="contained"
+            color="error"
+            onClick={handleEliminarFactura}
+            disabled={eliminando}
+          >
             {eliminando ? "Eliminando..." : "Eliminar"}
           </Button>
         </DialogActions>
       </Dialog>
 
-      <Menu
-        anchorEl={menuEstadoAnchor}
-        open={Boolean(menuEstadoAnchor)}
-        onClose={handleCerrarMenuEstado}
-      >
-        <MenuItem onClick={() => handleCambiarEstadoFactura("pendienteDespacho")}>
-          Pendiente despacho
-        </MenuItem>
-        <MenuItem onClick={() => handleCambiarEstadoFactura("despachada")}>
-          Despachada
-        </MenuItem>
-        <MenuItem onClick={() => handleCambiarEstadoFactura("devolucionParcial")}>
-          Devolución parcial
-        </MenuItem>
-        <MenuItem onClick={() => handleCambiarEstadoFactura("finalizada")}>
-          Finalizada
-        </MenuItem>
-      </Menu>
+      {/* Desde la ficha solo se devuelve lo que todavía no venció. Con la
+          factura al día eso es todo lo que hay afuera, así que no cambia
+          nada; con la factura vencida, deja devolver los equipos que se
+          agregaron después y siguen en fecha, sin anotar una cobranza que
+          nadie hizo. */}
+      <RegistrarDevolucionDialog
+        open={Boolean(facturaDevolucion)}
+        onClose={() => setFacturaDevolucion(null)}
+        cliente={cliente}
+        factura={facturaDevolucion}
+        onActualizado={() => fetchCliente(true)}
+        desdeLaFicha
+      />
 
       <AppSnackbar snackbar={snackbar} onClose={closeSnackbar} />
     </Box>

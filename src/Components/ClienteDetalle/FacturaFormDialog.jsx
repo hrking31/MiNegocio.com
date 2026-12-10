@@ -17,28 +17,41 @@ import {
   MenuItem,
   Grid,
   Box,
+  Paper,
   Stack,
   Typography,
   Divider,
+  Tooltip,
   useTheme,
 } from "@mui/material";
 import DeleteIcon from "@mui/icons-material/Delete";
+import PaymentsIcon from "@mui/icons-material/Payments";
 import PersonIcon from "@mui/icons-material/Person";
 import BusinessIcon from "@mui/icons-material/Business";
-import { collection, doc, updateDoc, writeBatch } from "firebase/firestore";
+import { collection, doc, getDocs, writeBatch } from "firebase/firestore";
 import { useDispatch, useSelector } from "react-redux";
 import { db } from "../Firebase/Firebase";
 import { fetchEquiposData } from "../../Store/Slices/equiposSlice";
 import useSnackbar from "../../Hooks/useSnackbar";
 import AppSnackbar from "../AppSnackbar/AppSnackbar";
 import {
-  obtenerFechaInicialEfectiva,
+  obtenerFechaDespachoSugerida,
+  obtenerFechaHoyBogota,
   calcularFechaDevolucion,
   formatearMonedaInput,
   limpiarMonedaInput,
   formatearFechaLegible,
-  normalizarPagos,
+  separarExcedentePago,
+  calcularEstadoCliente,
+  facturaCerrada,
+  abrirTramosFactura,
+  GRUPO_INICIAL,
+  IVA,
+  nuevoGrupo,
+  pagoSinMedios,
+  CONTRA_ENTREGA,
 } from "./facturaUtils";
+import { formatearMoneda } from "../../Utils/formato";
 import PagosMediosField from "./PagosMediosField";
 
 const ESTADO_INICIAL_ITEM = {
@@ -55,34 +68,77 @@ const obtenerNombreCliente = (cliente) => {
   return [cliente.nombres, cliente.apellido].filter(Boolean).join(" ") || cliente.nombreOriginal;
 };
 
-// Toda factura nace "pendienteDespacho": se facturó pero los equipos todavía
-// no se le entregaron al cliente. El resto de estados (despachada, devolución
-// parcial, finalizada) se setean a mano después, según lo que pase con el
-// alquiler.
-const ESTADO_INICIAL_FACTURA = "pendienteDespacho";
 
-// Si se pasa `factura`, precarga sus valores (modo edición); si no, arranca
-// en blanco (modo creación).
-const obtenerEstadoInicial = (factura) => ({
-  numeroFactura: factura?.numeroFactura ?? "",
-  fecha: factura?.fecha ?? obtenerFechaInicialEfectiva(),
-  transporte: factura?.transporte ?? "",
-  valorTransporte: factura?.valorTransporte ? String(factura.valorTransporte) : "",
-  deposito: factura?.deposito ? String(factura.deposito) : "",
-  aplicaIva: factura?.aplicaIva ?? true,
-  tipoPago: factura?.tipoPago ?? "total",
-  pagos: normalizarPagos(factura?.pagos, factura?.modoPago, factura?.montoPagado),
+// EL FORMULARIO Y EL DOCUMENTO HABLAN DISTINTO.
+//
+// Acá adentro un equipo es `cantidad / dias / valor` —lo que dicen las tres
+// casillas de la pantalla— y en la base es `cantidadEquipos / diasAlquilados /
+// valorDia`. La función de abajo es la traducción, y es el único lugar donde
+// los dos vocabularios se tocan.
+const alDocumento = (item, fechaFactura, aplicaIvaFactura) => ({
+  nombre: item.nombre,
+  cantidadEquipos: Number(item.cantidad) || 0,
+  valorDia: Number(item.valor) || 0,
+  diasAlquilados: Number(item.dias) || 0,
+  fechaDespacho: item.fechaDespacho || fechaFactura,
+  // Hasta cuándo está cubierto NO se guarda: sale de encadenar los días del
+  // alta, los tramos vencidos ya cerrados y lo que el cliente pidió (ver
+  // cubiertoHasta). Guardar esa fecha era lo que borraba el pasado cada vez
+  // que se renovaba un plazo. Un equipo recién cargado nace sin historia.
+  ampliaciones: [],
+  vencidos: [],
+  // La marca del IVA se escribe SIEMPRE, en cada equipo: toma la de la
+  // casilla del formulario. Con la marca puesta, cada equipo se cobra solo y
+  // la factura no necesita guardar nada.
+  aplicaIva: Boolean(aplicaIvaFactura),
+});
+
+// El formulario en blanco. Este diálogo solo CREA facturas: corregir una ya
+// cargada es de CorregirFacturaDialog, y sumarle equipos después, de
+// AgregarEquipoDialog.
+const obtenerEstadoInicial = () => ({
+  numeroFactura: "",
+  // La fecha en que se hace la factura es HOY, y punto. Antes salía de la
+  // regla de las 3 p.m. —la que corre el alquiler al día siguiente— y una
+  // factura hecha a las 4 de la tarde nacía fechada mañana. Esa regla es del
+  // DESPACHO, no del documento: ver obtenerFechaDespachoSugerida.
+  fecha: obtenerFechaHoyBogota(),
+  transporte: "",
+  valorTransporte: "",
+  deposito: "",
+  aplicaIva: true,
+  tipoPago: "total",
+  pagos: [],
 });
 
 const TIPO_PAGO_INFO = {
   total: { label: "Pago total" },
   parcial: { label: "Parcial" },
+  // El cliente entrega más de lo que dice la factura. El monto no se completa
+  // solo —se escribe a mano, por encima del total— y lo que sobra se guarda
+  // como abono.
+  //
+  // NO se ofrece en este diálogo: al emitir una factura se cobra lo que
+  // vale, y pagar de más no es una forma de pagarla.
+  // Abonar sobre lo ya cobrado es de AgregarEquipoDialog —se paga el equipo
+  // nuevo y se abona algo de la deuda vieja—, que es donde sigue estando.
+  //
+  // Se queda en esta lista, y no se borra, porque de acá sale el rótulo que
+  // se muestra y la lógica de más abajo la sigue nombrando.
+  conAbono: { label: "Pago con abono" },
+  // Se facturó pero el cliente todavía no pagó nada. Con esta opción no se
+  // cargan medios de pago: la factura queda debiendo el total.
+  sinPago: { label: "Sin pago" },
+  // El cliente paga al recibir el equipo en la obra: la plata llega después
+  // con el personal de entrega, y se registra con el botón de la factura (ver
+  // CONTRA_ENTREGA).
+  contraEntrega: { label: "Contra entrega" },
 };
 
-export default function FacturaFormDialog({ open, onClose, cliente, factura, onGuardado }) {
+export default function FacturaFormDialog({ open, onClose, cliente, onGuardado }) {
   const theme = useTheme();
   const dispatch = useDispatch();
-  const acento = theme.palette.mode === "light" ? theme.palette.primary.main : theme.palette.secondary.light;
+  const acento = theme.palette.custom.accent;
   const equiposCatalogo = useSelector((state) => state.equipos.equipos);
   const [form, setForm] = useState(() => obtenerEstadoInicial());
   const [equipos, setEquipos] = useState([]);
@@ -99,18 +155,26 @@ export default function FacturaFormDialog({ open, onClose, cliente, factura, onG
 
   useEffect(() => {
     if (!open) return;
-    const estadoInicial = obtenerEstadoInicial(factura);
-    setForm(estadoInicial);
-    setEquipos(
-      factura?.equipos?.length > 0 && typeof factura.equipos[0] === "object"
-        ? factura.equipos
-        : [],
-    );
-    setNuevoItem({ ...ESTADO_INICIAL_ITEM, fechaDespacho: estadoInicial.fecha });
+    setForm(obtenerEstadoInicial());
+    setEquipos([]);
+    // Cuándo se le sugiere que SALE al equipo que se está cargando. Acá sí
+    // vale la regla de las 3 p.m.: pasada esa hora ya no alcanza a salir y su
+    // alquiler arranca mañana.
+    setNuevoItem({
+      ...ESTADO_INICIAL_ITEM,
+      fechaDespacho: obtenerFechaDespachoSugerida(),
+    });
     setErrors({});
-  }, [open, factura]);
+  }, [open]);
 
   const nombresEquiposCatalogo = equiposCatalogo.map((equipo) => equipo.name);
+
+  // Cuándo tiene que devolver el equipo que se está cargando: sale sola de la
+  // fecha de despacho más los días. No se digita.
+  const fechaEntregaNuevoItem =
+    nuevoItem.fechaDespacho && Number(nuevoItem.dias) > 0
+      ? calcularFechaDevolucion(nuevoItem.fechaDespacho, Number(nuevoItem.dias))
+      : "";
 
   // Subtotal = suma de (cantidad × días × precio por día) de cada equipo
   // agregado. Ya no se digita a mano: se recalcula solo cada vez que la
@@ -121,23 +185,53 @@ export default function FacturaFormDialog({ open, onClose, cliente, factura, onG
     0,
   );
 
-  const ivaCalculado = form.aplicaIva ? subtotalCalculado * 0.19 : 0;
+  // El IVA de todos los equipos, según la casilla de esta pantalla. Al
+  // guardar, la marca queda escrita en cada uno (ver alDocumento).
+  const ivaTotal = form.aplicaIva ? subtotalCalculado * IVA : 0;
 
-  // Total = Subtotal + IVA + Valor transporte + Depósito. Se calcula solo,
-  // no se digita a mano.
-  const valorTotalCalculado =
-    subtotalCalculado +
-    ivaCalculado +
-    (Number(form.valorTransporte) || 0) +
-    (Number(form.deposito) || 0);
+  const depositoTotal = Number(form.deposito) || 0;
+  const transporteTotal = Number(form.valorTransporte) || 0;
 
-  // Lo pagado ya no se digita aparte: es la suma de los medios de pago
-  // cargados (uno o varios, ej. parte por Bancolombia y parte en efectivo).
+  // Lo que el cliente paga al emitirla: Subtotal + IVA + Valor transporte +
+  // Depósito. El depósito no es parte de la factura —ver calcularDeposito—,
+  // pero se entrega junto, así que el pago tiene que cubrirlo. Se calcula
+  // solo, no se digita a mano.
+  const valorTotalCalculado = subtotalCalculado + ivaTotal + transporteTotal + depositoTotal;
+
+  // Solo cuenta como pago el renglón que tenga medio Y monto: son los mismos
+  // que se guardan, así lo que muestra el diálogo no puede diferir de lo que
+  // termina en la factura.
+  const pagosValidos = form.pagos.filter((pago) => pago.medio && Number(pago.monto) > 0);
+
+  // Lo pagado no se digita aparte: es la suma de los medios de pago cargados
+  // (uno o varios, ej. parte por Bancolombia y parte en efectivo).
   const montoPagadoCalculado = form.pagos.reduce(
     (total, pago) => total + (Number(pago.monto) || 0),
     0,
   );
+
   const saldoPendienteCalculado = Math.max(0, valorTotalCalculado - montoPagadoCalculado);
+  // Lo que el cliente entregó de más. No queda como pago: al guardar se
+  // registra como un abono, con la fecha de creación de la factura.
+  const excedenteCalculado = Math.max(0, montoPagadoCalculado - valorTotalCalculado);
+
+  // Con "Pago total" el monto se completa solo: es todo lo que hay que cobrar.
+  // Si el pago se reparte en varios medios, el primero toma lo que falte para
+  // llegar al total y los demás quedan como se escribieron.
+  useEffect(() => {
+    if (form.tipoPago !== "total") return;
+    setForm((prev) => {
+      if (prev.tipoPago !== "total") return prev;
+      const otrosMedios = prev.pagos
+        .slice(1)
+        .reduce((total, pago) => total + (Number(pago.monto) || 0), 0);
+      const restante = Math.max(0, Math.round(valorTotalCalculado - otrosMedios));
+      const primero = prev.pagos[0] || { medio: "", monto: "" };
+      // Sin esta guarda el estado se volvería a escribir en cada render.
+      if (Number(primero.monto) === restante) return prev;
+      return { ...prev, pagos: [{ ...primero, monto: restante }, ...prev.pagos.slice(1)] };
+    });
+  }, [form.tipoPago, form.pagos, valorTotalCalculado]);
 
   const handleChange = (campo) => (e) => {
     setForm((prev) => ({ ...prev, [campo]: e.target.value }));
@@ -157,7 +251,89 @@ export default function FacturaFormDialog({ open, onClose, cliente, factura, onG
   };
 
   const handleChangePagos = (nuevosPagos) => {
-    setForm((prev) => ({ ...prev, pagos: nuevosPagos }));
+    setForm((prev) => {
+      // El reparto automático es SOLO del pago total, que es el único que
+      // tiene que cuadrar con una cifra conocida.
+      //
+      // En "Parcial" el cliente entrega lo que puede y en "Pago con abono"
+      // entrega de más: en los dos, el monto lo decide quien carga. Antes se
+      // repartía igual, y con dos medios en Parcial pasaba esto: se escribía
+      // 500.000 en el primero y el segundo se completaba solo con el resto de
+      // la factura, inventando plata que nadie entregó.
+      if (prev.tipoPago !== "total") return { ...prev, pagos: nuevosPagos };
+
+      const anteriores = prev.pagos.length > 0 ? prev.pagos : [{ medio: "", monto: "" }];
+      const sumar = (pagos) =>
+        pagos.reduce((total, pago) => total + (Number(pago.monto) || 0), 0);
+
+      // Se borró un medio de pago y quedó uno solo: se le pasa todo lo que
+      // había repartido, para no perder plata por el camino.
+      if (nuevosPagos.length === 1 && anteriores.length > 1) {
+        return {
+          ...prev,
+          pagos: [{ ...nuevosPagos[0], monto: Math.round(sumar(anteriores)) }],
+        };
+      }
+
+      // Se sumó otro medio de pago: arranca con lo que falte para el total.
+      if (nuevosPagos.length > anteriores.length) {
+        const faltante = Math.max(0, Math.round(valorTotalCalculado - sumar(anteriores)));
+        return {
+          ...prev,
+          pagos: nuevosPagos.map((pago, i) =>
+            i === nuevosPagos.length - 1 ? { ...pago, monto: faltante } : pago,
+          ),
+        };
+      }
+
+      // Se cambió un monto y hay más de un medio: otro absorbe la diferencia
+      // para que entre todos siempre sumen el total. Se recalcula en cada
+      // tecla, si no el reparto quedaría fijado con el primer dígito escrito.
+      const indiceEditado = nuevosPagos.findIndex(
+        (pago, i) => String(pago.monto ?? "") !== String(anteriores[i]?.monto ?? ""),
+      );
+      if (indiceEditado >= 0 && nuevosPagos.length > 1) {
+        const indiceAbsorbe = indiceEditado === nuevosPagos.length - 1 ? 0 : nuevosPagos.length - 1;
+        const otros = nuevosPagos.reduce(
+          (total, pago, i) =>
+            i === indiceEditado || i === indiceAbsorbe ? total : total + (Number(pago.monto) || 0),
+          0,
+        );
+        const restante = Math.max(
+          0,
+          Math.round(valorTotalCalculado - (Number(nuevosPagos[indiceEditado].monto) || 0) - otros),
+        );
+        return {
+          ...prev,
+          pagos: nuevosPagos.map((pago, i) =>
+            i === indiceAbsorbe ? { ...pago, monto: restante } : pago,
+          ),
+        };
+      }
+
+      return { ...prev, pagos: nuevosPagos };
+    });
+  };
+
+  // Al pasar a "Parcial" los montos se borran para que se escriba lo que
+  // realmente se está pagando; al volver a "Total" se llenan solos. "Sin pago"
+  // borra los medios: si quedaran, se seguirían sumando al monto pagado
+  // aunque el desplegable diga que no se pagó nada.
+  const handleCambiarTipoPago = (e) => {
+    const tipoPago = e.target.value;
+    setForm((prev) => {
+      if (pagoSinMedios(tipoPago)) return { ...prev, tipoPago, pagos: [] };
+      // "Parcial" y "Pago con abono" arrancan con el monto en blanco: en los
+      // dos casos el valor lo escribe el usuario, no sale del total.
+      const seEscribeAMano = tipoPago === "parcial" || tipoPago === "conAbono";
+      return {
+        ...prev,
+        tipoPago,
+        pagos: seEscribeAMano
+          ? prev.pagos.map((pago) => ({ ...pago, monto: "" }))
+          : prev.pagos,
+      };
+    });
   };
 
   const handleChangeValorItem = (e) => {
@@ -186,7 +362,10 @@ export default function FacturaFormDialog({ open, onClose, cliente, factura, onG
       ...prev,
       { nombre, cantidad, dias, valor, fechaDespacho: nuevoItem.fechaDespacho },
     ]);
-    setNuevoItem({ ...ESTADO_INICIAL_ITEM, fechaDespacho: form.fecha });
+    setNuevoItem({
+      ...ESTADO_INICIAL_ITEM,
+      fechaDespacho: obtenerFechaDespachoSugerida(),
+    });
     setErrors((prev) => ({
       ...prev,
       nombreEquipo: undefined,
@@ -225,53 +404,103 @@ export default function FacturaFormDialog({ open, onClose, cliente, factura, onG
   const handleGuardar = async () => {
     if (!validar()) return;
 
-    const datosFactura = {
-      numeroFactura: form.numeroFactura.trim(),
-      fecha: form.fecha,
-      // Cada equipo tiene su propia fecha de despacho (pudo agregarse en un
-      // día distinto al de la factura); el vencimiento ya calculado se
-      // conserva, y solo se recalcula para los que todavía no lo tienen.
-      equipos: equipos.map((item) => ({
-        ...item,
-        fechaDespacho: item.fechaDespacho || form.fecha,
-        fechaVencimiento:
-          item.fechaVencimiento ??
-          calcularFechaDevolucion(item.fechaDespacho || form.fecha, item.dias),
-      })),
-      subtotal: subtotalCalculado,
-      iva: ivaCalculado,
-      aplicaIva: form.aplicaIva,
-      valorTotal: valorTotalCalculado,
-      transporte: form.transporte || "",
-      valorTransporte: Number(form.valorTransporte) || 0,
-      deposito: Number(form.deposito) || 0,
+    // Lo que se entregó de más no se guarda como pago: se convierte en un
+    // abono con la fecha de creación de la factura, y los pagos quedan
+    // recortados justo hasta cubrir el total.
+    const { pagos: pagosGuardados, excedente, medio: medioExcedente } =
+      separarExcedentePago(form.pagos, valorTotalCalculado);
+
+    const abonos =
+      excedente > 0
+        ? [
+            {
+              fecha: form.fecha,
+              medio: medioExcedente,
+              monto: excedente,
+              // Lo entregado de más en el alta: no lo decidió el cliente ni
+              // vino de un despacho agregado, lo dedujo la app del pago.
+              tipo: "sistema",
+            },
+          ]
+        : [];
+
+    // El despacho inicial: sus equipos, su flete, su depósito y lo que se
+    // pagó ese día. Todo lo del alta vive acá adentro y nada suelto al lado.
+    const grupoInicial = nuevoGrupo({
+      grupo: GRUPO_INICIAL,
+      fechaSolicitud: form.fecha,
       tipoPago: form.tipoPago,
-      montoPagado: montoPagadoCalculado,
-      saldoPendiente: saldoPendienteCalculado,
-      pagos: form.pagos
-        .filter((pago) => pago.medio && Number(pago.monto) > 0)
-        .map((pago) => ({ medio: pago.medio, monto: Number(pago.monto) })),
+      pagos: pagosGuardados,
+      adicionales: {
+        transporte: form.transporte || "",
+        valorTransporte: Number(form.valorTransporte) || 0,
+        deposito: (Number(form.deposito) || 0) > 0,
+        valorDeposito: Number(form.deposito) || 0,
+      },
+      equipos: equipos.map((item) => alDocumento(item, form.fecha, form.aplicaIva)),
+    });
+
+    // El documento entero. Cuatro nombres en la raíz y nada más: lo que la
+    // factura ES (`factura`), lo que salió (`grupos`), la plata que entró y
+    // salió después (`abonos`, `entregas`) y la bitácora (`gestiones`).
+    const documento = {
+      factura: {
+        numeroFactura: form.numeroFactura.trim(),
+        fechaCreacion: form.fecha,
+        // Acá no va plata. El subtotal, el IVA y el total se calculan al
+        // mostrarlos: guardados nacían vencidos, porque suben solos con cada
+        // día que un equipo sigue afuera. Y el tipo de pago se mudó al grupo,
+        // que es de donde sale el pago de cada despacho.
+        //
+        // Lo que se resuelve del depósito lo escribe la devolución, cuando
+        // vuelve el último equipo: una factura nace con todo afuera.
+        depositoResuelto: false,
+        // La marca de "cerrada" es el único pedazo del estado que se guarda,
+        // porque es el único que no cambia solo con el calendario. Se llena
+        // abajo, con el documento ya armado.
+        cerrada: false,
+      },
+      grupos: [grupoInicial],
+      abonos,
+      entregas: [],
+      gestiones: [],
     };
+    // EL EQUIPO QUE YA NACE VENCIDO estrena su tramo acá, sin esperar a la
+    // madrugada: la factura cargada con la fecha de despacho atrasada. Sin el
+    // tramo la cuenta no le contaba ni un día vencido hasta las 3 a.m.
+    documento.grupos = abrirTramosFactura(documento) ?? documento.grupos;
+    documento.factura.cerrada = facturaCerrada(documento);
 
     setGuardando(true);
     try {
-      if (factura) {
-        await updateDoc(doc(db, "clientes", cliente.id, "facturas", factura.id), datosFactura);
-        showSnackbar("Factura actualizada correctamente.", "success");
-        onGuardado?.({ id: factura.id, ...factura, ...datosFactura });
-      } else {
-        const facturaRef = doc(collection(db, "clientes", cliente.id, "facturas"));
-        const nuevaFactura = { ...datosFactura, estado: ESTADO_INICIAL_FACTURA };
-        const batch = writeBatch(db);
-        batch.set(facturaRef, nuevaFactura);
-        batch.update(doc(db, "clientes", cliente.id), {
-          estado: nuevaFactura.estado,
-        });
-        await batch.commit();
+      const facturaRef = doc(collection(db, "clientes", cliente.id, "facturas"));
+      // La marca de "cerrada" nace acá y no se deja para el servidor a
+      // propósito. Las pantallas piden "las facturas abiertas", así que una
+      // factura sin la marca no aparecería en ninguna. El servidor la
+      // pondría un segundo después, pero la pantalla se refresca antes: la
+      // factura recién creada parpadearía y por un momento no estaría. Del
+      // resto de los cambios sí se encarga el servidor.
+      const batch = writeBatch(db);
+      batch.set(facturaRef, documento);
+      // El estado del CLIENTE sí se guarda, para que la lista pueda filtrar
+      // sin leer las facturas de todos. Se recalcula con la nueva incluida:
+      // no alcanza con suponer que la recién creada manda, porque una
+      // vencida que el cliente ya tenía es más urgente que una por
+      // despachar.
+      const anterioresSnap = await getDocs(
+        collection(db, "clientes", cliente.id, "facturas"),
+      );
+      const todasLasFacturas = [
+        ...anterioresSnap.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() })),
+        documento,
+      ];
+      batch.update(doc(db, "clientes", cliente.id), {
+        estado: calcularEstadoCliente(todasLasFacturas),
+      });
+      await batch.commit();
 
-        showSnackbar("Factura creada correctamente.", "success");
-        onGuardado?.({ id: facturaRef.id, ...nuevaFactura });
-      }
+      showSnackbar("Factura creada correctamente.", "success");
+      onGuardado?.({ id: facturaRef.id, ...documento });
       onClose();
     } catch (error) {
       showSnackbar(`Error al guardar la factura: ${error.message}`, "error");
@@ -284,37 +513,45 @@ export default function FacturaFormDialog({ open, onClose, cliente, factura, onG
     <>
       <Dialog open={open} onClose={handleCerrar} fullWidth maxWidth="sm">
         <DialogTitle sx={{ color: acento }}>
-          {factura ? "Editar Factura" : "Crear Factura"}
-          {cliente && (
-            <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 0.5 }}>
-              {cliente.tipo === "empresa" ? (
-                <BusinessIcon fontSize="small" color="action" />
-              ) : (
-                <PersonIcon fontSize="small" color="action" />
+          <Stack direction="row" justifyContent="space-between" alignItems="flex-end" gap={2}>
+            <Box>
+              Crear Factura
+              {cliente && (
+                <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 0.5 }}>
+                  {cliente.tipo === "empresa" ? (
+                    <BusinessIcon fontSize="small" color="action" />
+                  ) : (
+                    <PersonIcon fontSize="small" color="action" />
+                  )}
+                  <Typography variant="body2" color="text.secondary">
+                    {obtenerNombreCliente(cliente)}
+                  </Typography>
+                </Stack>
               )}
-              <Typography variant="body2" color="text.secondary">
-                {obtenerNombreCliente(cliente)}
-              </Typography>
-            </Stack>
-          )}
+            </Box>
+
+            {/* El número va en el encabezado, a la altura del nombre del
+                cliente: identifica la factura, no es un dato más del
+                formulario. */}
+            <TextField
+              label="N° de factura"
+              size="small"
+              value={form.numeroFactura}
+              onChange={handleChange("numeroFactura")}
+              error={!!errors.numeroFactura}
+              helperText={errors.numeroFactura}
+              autoFocus
+              sx={{ width: 140, flexShrink: 0 }}
+            />
+          </Stack>
         </DialogTitle>
         <DialogContent>
           <Grid container spacing={2} sx={{ mt: 0.5 }}>
+            {/* Primero se arma la lista de equipos; el pago va después, al
+                final, cuando ya se sabe cuánto hay que cobrar. */}
             <Grid item xs={12} sm={6}>
               <TextField
-                label="Número de factura"
-                value={form.numeroFactura}
-                onChange={handleChange("numeroFactura")}
-                error={!!errors.numeroFactura}
-                helperText={errors.numeroFactura}
-                fullWidth
-                autoFocus
-              />
-            </Grid>
-
-            <Grid item xs={12} sm={6}>
-              <TextField
-                label="Fecha despacho"
+                label="Fecha creación"
                 type="date"
                 value={form.fecha}
                 onChange={handleChange("fecha")}
@@ -325,12 +562,292 @@ export default function FacturaFormDialog({ open, onClose, cliente, factura, onG
               />
             </Grid>
 
+            <Grid item xs={12} sm={6}>
+              <Autocomplete
+                freeSolo
+                fullWidth
+                options={nombresEquiposCatalogo}
+                inputValue={nuevoItem.nombre}
+                onInputChange={(_e, valor) =>
+                  setNuevoItem((prev) => ({ ...prev, nombre: valor }))
+                }
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    label="Equipo (del catálogo o nuevo)"
+                    error={!!errors.nombreEquipo}
+                    helperText={errors.nombreEquipo}
+                  />
+                )}
+              />
+            </Grid>
+
+            <Grid item xs={6}>
+              <TextField
+                label="Cantidad"
+                type="number"
+                inputProps={{ min: 1 }}
+                value={nuevoItem.cantidad}
+                onChange={(e) =>
+                  setNuevoItem((prev) => ({ ...prev, cantidad: e.target.value }))
+                }
+                error={!!errors.cantidadEquipo}
+                helperText={errors.cantidadEquipo}
+                fullWidth
+              />
+            </Grid>
+            <Grid item xs={6}>
+              <TextField
+                label="Días"
+                type="number"
+                inputProps={{ min: 1 }}
+                value={nuevoItem.dias}
+                onChange={(e) => setNuevoItem((prev) => ({ ...prev, dias: e.target.value }))}
+                error={!!errors.diasEquipo}
+                helperText={errors.diasEquipo}
+                fullWidth
+              />
+            </Grid>
+
+            <Grid item xs={12} sm={6}>
+              <TextField
+                label="Precio por día"
+                value={formatearMonedaInput(nuevoItem.valor)}
+                onChange={handleChangeValorItem}
+                error={!!errors.valorEquipo}
+                helperText={errors.valorEquipo}
+                fullWidth
+              />
+            </Grid>
+            <Grid item xs={8} sm={4}>
+              <TextField
+                label="Fecha despacho"
+                type="date"
+                value={nuevoItem.fechaDespacho}
+                onChange={(e) =>
+                  setNuevoItem((prev) => ({ ...prev, fechaDespacho: e.target.value }))
+                }
+                error={!!errors.fechaDespachoEquipo}
+                helperText={errors.fechaDespachoEquipo}
+                fullWidth
+                InputLabelProps={{ shrink: true }}
+              />
+            </Grid>
+
+            {/* La entrega no se digita: sale de la fecha de despacho más los
+                días. Va como marca de agua —se lee si se busca, pero no
+                parece un campo más para llenar. */}
+            <Grid
+              item
+              xs={4}
+              sm={2}
+              sx={{ display: "flex", alignItems: "center", justifyContent: "flex-end" }}
+            >
+              {fechaEntregaNuevoItem && (
+                <Typography
+                  variant="caption"
+                  sx={{
+                    // Con el acento del tema: es el único dato de esta fila
+                    // que la app calcula sola, y con el gris al 35% se perdía
+                    // justo cuando aparecía.
+                    color: acento,
+                    textTransform: "uppercase",
+                    letterSpacing: 0.5,
+                    userSelect: "none",
+                    lineHeight: 1.3,
+                    textAlign: "right",
+                  }}
+                >
+                  Entrega {formatearFechaLegible(fechaEntregaNuevoItem)}
+                </Typography>
+              )}
+            </Grid>
+
+            <Grid item xs={12}>
+              <Button
+                variant="contained"
+                color="accent"
+                fullWidth
+                onClick={handleAgregarEquipo}
+              >
+                Agregar equipo
+              </Button>
+            </Grid>
+
+            {errors.equipos && (
+              <Grid item xs={12}>
+                <Typography variant="caption" color="error">
+                  {errors.equipos}
+                </Typography>
+              </Grid>
+            )}
+
+            {/* Los equipos ya cargados. Cada uno en su recuadro, con el bote
+                para sacarlo si se cargó por error. */}
+            {equipos.map((item, index) => {
+              const despacho = item.fechaDespacho || form.fecha;
+              // Hasta cuándo está cubierto: el despacho más los días. No se
+              // guarda, se calcula.
+              const vencimiento = calcularFechaDevolucion(despacho, item.dias);
+              const subtotalItem =
+                (Number(item.cantidad) || 0) *
+                (Number(item.dias) || 0) *
+                (Number(item.valor) || 0);
+              return (
+                <Grid item xs={12} key={`${item.nombre}-${index}`}>
+                  <Box
+                    sx={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      p: 1,
+                      ...theme.cajaDeItem,
+                    }}
+                  >
+                    <Box>
+                      <Typography variant="body2" fontWeight="bold">
+                        {item.nombre}
+                      </Typography>
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        sx={{ display: "block" }}
+                      >
+                        {item.cantidad} unidad(es) · {item.dias} día(s)
+                        {item.valor ? ` · ${formatearMoneda(item.valor)}/día c/u` : ""}
+                        {despacho && ` · despacho ${formatearFechaLegible(despacho)}`}
+                        {vencimiento && ` · vence ${formatearFechaLegible(vencimiento)}`}
+                      </Typography>
+                      {subtotalItem > 0 && (
+                        <Typography variant="caption" fontWeight="bold">
+                          Subtotal: {formatearMoneda(subtotalItem)}
+                        </Typography>
+                      )}
+                    </Box>
+                    <Tooltip title="Quitar">
+                      <IconButton size="small" onClick={() => handleQuitarEquipo(index)}>
+                        <DeleteIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  </Box>
+                </Grid>
+              );
+            })}
+
             <Grid item xs={12}>
               <Divider />
             </Grid>
 
-            {/* Tipo/medios de pago: van arriba, antes de la lista de equipos. */}
-            <Grid item xs={12} sm={5}>
+            <Grid item xs={12}>
+              <FormControlLabel
+                label="IVA (19%)"
+                control={
+                  <Checkbox
+                    checked={form.aplicaIva}
+                    onChange={(e) =>
+                      setForm((prev) => ({ ...prev, aplicaIva: e.target.checked }))
+                    }
+                  />
+                }
+              />
+            </Grid>
+
+            <Grid item xs={12} sm={6}>
+              <FormControl fullWidth size="small">
+                <InputLabel id="factura-transporte-label" htmlFor="factura-transporte-input">
+                  Transporte
+                </InputLabel>
+                <Select
+                  labelId="factura-transporte-label"
+                  inputProps={{ id: "factura-transporte-input" }}
+                  label="Transporte"
+                  value={form.transporte}
+                  onChange={handleChangeTransporte}
+                >
+                  <MenuItem value="Sin transporte">Sin transporte</MenuItem>
+                  <MenuItem value="Solo ida">Solo ida</MenuItem>
+                  <MenuItem value="Solo vuelta">Solo vuelta</MenuItem>
+                  <MenuItem value="Ida y vuelta">Ida y vuelta</MenuItem>
+                </Select>
+              </FormControl>
+            </Grid>
+
+            <Grid item xs={12} sm={6}>
+              <TextField
+                label="Valor transporte"
+                value={formatearMonedaInput(form.valorTransporte)}
+                onChange={handleChangeMoneda("valorTransporte")}
+                disabled={!form.transporte || form.transporte === "Sin transporte"}
+                fullWidth
+              />
+            </Grid>
+
+            <Grid item xs={12}>
+              <TextField
+                label="Depósito"
+                value={formatearMonedaInput(form.deposito)}
+                onChange={handleChangeMoneda("deposito")}
+                fullWidth
+              />
+            </Grid>
+
+            {/* La pizarra con lo que se le va a cobrar al cliente. El aspecto
+                lo pone el tema (variant "totales"); acá solo van las filas. */}
+            <Grid item xs={12}>
+              <Typography
+                variant="overline"
+                color="text.secondary"
+                sx={{ display: "block", lineHeight: 1.6 }}
+              >
+                Total equipos
+              </Typography>
+              <Paper variant="totales">
+                <Box className="fila">
+                  <Typography variant="body2">Subtotal</Typography>
+                  <Typography variant="body2">{formatearMoneda(subtotalCalculado)}</Typography>
+                </Box>
+
+                {form.aplicaIva && (
+                  <Box className="fila">
+                    <Typography variant="body2">IVA (19%)</Typography>
+                    <Typography variant="body2">{formatearMoneda(ivaTotal)}</Typography>
+                  </Box>
+                )}
+
+                {transporteTotal > 0 && (
+                  <Box className="fila">
+                    <Typography variant="body2">Transporte</Typography>
+                    <Typography variant="body2">{formatearMoneda(transporteTotal)}</Typography>
+                  </Box>
+                )}
+
+                {/* El depósito al final y en su color: se paga junto, pero no
+                    es parte de la factura. */}
+                {depositoTotal > 0 && (
+                  <Box className="fila deposito">
+                    <Typography variant="body2">Depósito</Typography>
+                    <Typography variant="body2">{formatearMoneda(depositoTotal)}</Typography>
+                  </Box>
+                )}
+
+                <Box className="fila total">
+                  <Typography variant="subtitle1" fontWeight="bold">
+                    {depositoTotal > 0 ? "Total a pagar" : "Total"}
+                  </Typography>
+                  <Typography variant="subtitle1" fontWeight="bold">
+                    {formatearMoneda(valorTotalCalculado)}
+                  </Typography>
+                </Box>
+              </Paper>
+            </Grid>
+
+            <Grid item xs={12}>
+              <Divider />
+            </Grid>
+
+            {/* Izquierda: cómo se paga. Derecha: el resultado de esa carga,
+                para que se vea de inmediato qué se está registrando. */}
+            <Grid item xs={12} sm={6}>
               <FormControl fullWidth size="small">
                 <InputLabel id="factura-tipopago-label" htmlFor="factura-tipopago-input">
                   Tipo de pago
@@ -340,365 +857,118 @@ export default function FacturaFormDialog({ open, onClose, cliente, factura, onG
                   inputProps={{ id: "factura-tipopago-input" }}
                   label="Tipo de pago"
                   value={form.tipoPago}
-                  onChange={handleChange("tipoPago")}
+                  onChange={handleCambiarTipoPago}
                 >
-                  {Object.entries(TIPO_PAGO_INFO).map(([valor, info]) => (
-                    <MenuItem key={valor} value={valor}>
-                      {info.label}
-                    </MenuItem>
-                  ))}
+                  {Object.entries(TIPO_PAGO_INFO)
+                    // "Pago con abono" no se ofrece acá, ni al crear ni al
+                    // editar (ver TIPO_PAGO_INFO). Vive solo en el diálogo de
+                    // agregar equipos.
+                    .filter(([valor]) => valor !== "conAbono")
+                    .map(([valor, info]) => (
+                      <MenuItem key={valor} value={valor}>
+                        {info.label}
+                      </MenuItem>
+                    ))}
                 </Select>
               </FormControl>
-            </Grid>
-            <Grid item xs={12} sm={7} sx={{ display: "flex", alignItems: "center" }}>
-              <Typography variant="body2" color="text.secondary">
-                Pagado hasta ahora:{" "}
-                <strong>
-                  {montoPagadoCalculado.toLocaleString("es-CO", {
-                    style: "currency",
-                    currency: "COP",
-                  })}
-                </strong>
-              </Typography>
-            </Grid>
-            <Grid item xs={12}>
-              <PagosMediosField
-                pagos={form.pagos}
-                onChange={handleChangePagos}
-                idPrefix="factura-pago"
-              />
-            </Grid>
 
-            <Grid item xs={12}>
-              <Divider />
-            </Grid>
-
-            <Grid item xs={12}>
-              <Typography
-                sx={{
-                  fontSize: "0.65rem",
-                  color: (theme) =>
-                    theme.palette.mode === "light"
-                      ? "rgba(0,0,0,0.35)"
-                      : "rgba(255,255,255,0.25)",
-                  textShadow: (theme) =>
-                    theme.palette.mode === "light"
-                      ? "0px 1px 0px rgba(255,255,255,0.7)"
-                      : "0px 1px 0px rgba(255,255,255,0.12)",
-                }}
-              >
-                Los pedidos realizados antes de las 3:00 p.m. se procesan el mismo día. Los
-                realizados después, se procesan al día siguiente.
-              </Typography>
-            </Grid>
-
-            <Grid item xs={12}>
-              <Typography variant="subtitle2" sx={{ mb: 1 }}>
-                Agregar equipo
-              </Typography>
-              <Grid container spacing={1.5}>
-                <Grid item xs={12} sm={6}>
-                  <Autocomplete
-                    freeSolo
-                    fullWidth
-                    options={nombresEquiposCatalogo}
-                    inputValue={nuevoItem.nombre}
-                    onInputChange={(_e, valor) =>
-                      setNuevoItem((prev) => ({ ...prev, nombre: valor }))
-                    }
-                    renderInput={(params) => (
-                      <TextField
-                        {...params}
-                        label="Equipo (del catálogo o nuevo)"
-                        error={!!errors.nombreEquipo}
-                        helperText={errors.nombreEquipo}
-                      />
-                    )}
+              {!pagoSinMedios(form.tipoPago) && (
+                <Box sx={{ mt: 2 }}>
+                  <PagosMediosField
+                    pagos={form.pagos}
+                    onChange={handleChangePagos}
+                    idPrefix="factura-pago"
+                    apilado
                   />
-                </Grid>
-                <Grid item xs={12} sm={6}>
-                  <TextField
-                    label="Precio por día"
-                    value={formatearMonedaInput(nuevoItem.valor)}
-                    onChange={handleChangeValorItem}
-                    error={!!errors.valorEquipo}
-                    helperText={errors.valorEquipo || "Precio de 1 unidad, por 1 día."}
-                    fullWidth
-                  />
-                </Grid>
-                <Grid item xs={6} sm={4}>
-                  <TextField
-                    label="Cantidad"
-                    type="number"
-                    inputProps={{ min: 1 }}
-                    value={nuevoItem.cantidad}
-                    onChange={(e) =>
-                      setNuevoItem((prev) => ({
-                        ...prev,
-                        cantidad: e.target.value,
-                      }))
-                    }
-                    error={!!errors.cantidadEquipo}
-                    helperText={errors.cantidadEquipo}
-                    fullWidth
-                  />
-                </Grid>
-                <Grid item xs={6} sm={4}>
-                  <TextField
-                    label="Días"
-                    type="number"
-                    inputProps={{ min: 1 }}
-                    value={nuevoItem.dias}
-                    onChange={(e) =>
-                      setNuevoItem((prev) => ({
-                        ...prev,
-                        dias: e.target.value,
-                      }))
-                    }
-                    error={!!errors.diasEquipo}
-                    helperText={errors.diasEquipo}
-                    fullWidth
-                  />
-                </Grid>
-                <Grid item xs={12} sm={4}>
-                  <TextField
-                    label="Fecha despacho de este equipo"
-                    type="date"
-                    value={nuevoItem.fechaDespacho}
-                    onChange={(e) =>
-                      setNuevoItem((prev) => ({
-                        ...prev,
-                        fechaDespacho: e.target.value,
-                      }))
-                    }
-                    error={!!errors.fechaDespachoEquipo}
-                    helperText={errors.fechaDespachoEquipo}
-                    fullWidth
-                    InputLabelProps={{ shrink: true }}
-                  />
-                </Grid>
-                <Grid item xs={12}>
-                  <Button
-                    variant="contained"
-                    onClick={handleAgregarEquipo}
-                    fullWidth
-                  >
-                    Agregar equipo
-                  </Button>
-                </Grid>
-              </Grid>
-
-              {errors.equipos && (
-                <Typography
-                  variant="caption"
-                  color="error"
-                  sx={{ display: "block", mt: 1 }}
-                >
-                  {errors.equipos}
-                </Typography>
+                </Box>
               )}
-
-              {equipos.length > 0 && (
-                <Grid container spacing={1} sx={{ mt: 0.5 }}>
-                  {equipos.map((item, index) => {
-                    const despacho = item.fechaDespacho || form.fecha;
-                    const vencimiento =
-                      item.fechaVencimiento || calcularFechaDevolucion(despacho, item.dias);
-                    const subtotalItem =
-                      (Number(item.cantidad) || 0) *
-                      (Number(item.dias) || 0) *
-                      (Number(item.valor) || 0);
-                    return (
-                      <Grid item xs={12} sm={6} key={`${item.nombre}-${index}`}>
-                        <Box
-                          sx={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            p: 1,
-                            borderRadius: 1,
-                            border: "1px solid",
-                            borderColor: "divider",
-                            height: "100%",
-                          }}
-                        >
-                          <Box>
-                            <Typography variant="body2" fontWeight="bold">
-                              {item.nombre}
-                            </Typography>
-                            <Typography
-                              variant="caption"
-                              color="text.secondary"
-                              sx={{ display: "block" }}
-                            >
-                              {item.cantidad} unidad(es) · {item.dias} día(s)
-                              {item.valor
-                                ? ` · ${Number(item.valor).toLocaleString("es-CO", {
-                                    style: "currency",
-                                    currency: "COP",
-                                  })}/día c/u`
-                                : ""}
-                              {despacho && ` · despacho ${formatearFechaLegible(despacho)}`}
-                              {vencimiento &&
-                                ` · vence ${formatearFechaLegible(vencimiento)}`}
-                            </Typography>
-                            {subtotalItem > 0 && (
-                              <Typography variant="caption" fontWeight="bold">
-                                Subtotal:{" "}
-                                {subtotalItem.toLocaleString("es-CO", {
-                                  style: "currency",
-                                  currency: "COP",
-                                })}
-                              </Typography>
-                            )}
-                          </Box>
-                          <IconButton
-                            size="small"
-                            onClick={() => handleQuitarEquipo(index)}
-                          >
-                            <DeleteIcon fontSize="small" />
-                          </IconButton>
-                        </Box>
-                      </Grid>
-                    );
-                  })}
-                </Grid>
-              )}
-            </Grid>
-
-            <Grid item xs={12}>
-              <Divider />
             </Grid>
 
             <Grid item xs={12} sm={6}>
-              <Stack spacing={2}>
-                <TextField
-                  label="Subtotal"
-                  value={formatearMonedaInput(subtotalCalculado)}
-                  disabled
-                  helperText="Se calcula solo: cantidad × días × precio por día, de cada equipo."
-                  fullWidth
-                />
-
-                <Box display="flex" alignItems="center" justifyContent="space-between">
-                  <FormControlLabel
-                    label="IVA (19%)"
-                    control={
-                      <Checkbox
-                        checked={form.aplicaIva}
-                        onChange={(e) =>
-                          setForm((prev) => ({ ...prev, aplicaIva: e.target.checked }))
-                        }
-                      />
-                    }
-                  />
-                  <Typography variant="subtitle1">
-                    {ivaCalculado.toLocaleString("es-CO", {
-                      style: "currency",
-                      currency: "COP",
-                    })}
-                  </Typography>
-                </Box>
-
-                <FormControl fullWidth size="small">
-                  <InputLabel
-                    id="factura-transporte-label"
-                    htmlFor="factura-transporte-input"
-                  >
-                    Transporte
-                  </InputLabel>
-                  <Select
-                    labelId="factura-transporte-label"
-                    inputProps={{ id: "factura-transporte-input" }}
-                    label="Transporte"
-                    value={form.transporte}
-                    onChange={handleChangeTransporte}
-                  >
-                    <MenuItem value="Solo ida">Solo ida</MenuItem>
-                    <MenuItem value="Solo vuelta">Solo vuelta</MenuItem>
-                    <MenuItem value="Ida y vuelta">Ida y vuelta</MenuItem>
-                    <MenuItem value="Sin transporte">Sin transporte</MenuItem>
-                  </Select>
-                </FormControl>
-
-                <TextField
-                  label="Valor transporte"
-                  value={formatearMonedaInput(form.valorTransporte)}
-                  onChange={handleChangeMoneda("valorTransporte")}
-                  disabled={
-                    !form.transporte || form.transporte === "Sin transporte"
-                  }
-                  fullWidth
-                />
-
-                <TextField
-                  label="Depósito (opcional)"
-                  value={formatearMonedaInput(form.deposito)}
-                  onChange={handleChangeMoneda("deposito")}
-                  fullWidth
-                />
-              </Stack>
-            </Grid>
-
-            <Grid item xs={12} sm={6} sx={{ display: "flex" }}>
-              <Box
+              <Typography
+                variant="overline"
+                color="text.secondary"
                 sx={{
-                  flex: 1,
-                  p: 2,
-                  borderRadius: 2,
-                  boxShadow: "0 0 10px rgba(0,0,0,0.1)",
-                  bgcolor: theme.palette.mode === "light" ? "#f8f9fa" : "#1e1e1e",
                   display: "flex",
-                  flexDirection: "column",
                   alignItems: "center",
-                  justifyContent: "center",
                   gap: 0.5,
+                  lineHeight: 1.6,
                 }}
               >
-                <Box display="flex" alignItems="center" gap={1}>
-                  <Typography variant="h5" fontWeight="bold" sx={{ color: "secondary.dark" }}>
-                    TOTAL
+                <PaymentsIcon fontSize="small" />
+                {TIPO_PAGO_INFO[form.tipoPago]?.label ?? "Pago"}
+              </Typography>
+              <Paper variant="totales">
+                {pagosValidos.length === 0 ? (
+                  <Box className="fila">
+                    <Typography variant="body2">
+                      {form.tipoPago === CONTRA_ENTREGA ? "Se paga al entregar" : "Sin pago cargado"}
+                    </Typography>
+                    <Typography variant="body2">{formatearMoneda(0)}</Typography>
+                  </Box>
+                ) : (
+                  pagosValidos.map((pago, index) => (
+                    <Box className="fila" key={`${pago.medio}-${index}`}>
+                      <Typography variant="body2">{pago.medio}</Typography>
+                      <Typography variant="body2">{formatearMoneda(pago.monto)}</Typography>
+                    </Box>
+                  ))
+                )}
+
+                <Box className="fila total pagado">
+                  <Typography variant="subtitle1" fontWeight="bold">
+                    Pagado
                   </Typography>
-                  <Typography variant="h5" fontWeight="bold" sx={{ color: "secondary.dark" }}>
-                    {valorTotalCalculado.toLocaleString("es-CO", {
-                      style: "currency",
-                      currency: "COP",
-                    })}
+                  <Typography variant="subtitle1" fontWeight="bold">
+                    {formatearMoneda(montoPagadoCalculado)}
                   </Typography>
                 </Box>
-                <Box display="flex" alignItems="center" gap={1}>
-                  <Typography
-                    variant="body2"
-                    fontWeight="bold"
-                    sx={{ color: saldoPendienteCalculado > 0 ? "warning.main" : "text.secondary" }}
-                  >
+
+                {/* Cuando se recibió de más, se separa lo que cubre la
+                    factura de lo que se va a guardar como abono. */}
+                {excedenteCalculado > 0 && (
+                  <>
+                    <Box className="fila">
+                      <Typography variant="body2">
+                        {depositoTotal > 0 ? "Cubre factura y depósito" : "Cubre la factura"}
+                      </Typography>
+                      <Typography variant="body2">
+                        {formatearMoneda(valorTotalCalculado)}
+                      </Typography>
+                    </Box>
+                    <Box className="fila abono">
+                      <Typography variant="body2">Pasa a abono</Typography>
+                      <Typography variant="body2">
+                        {formatearMoneda(excedenteCalculado)}
+                      </Typography>
+                    </Box>
+                  </>
+                )}
+
+                {/* Rojo si queda algo por cobrar, verde si la factura queda
+                    saldada: se lee de un vistazo antes de guardar. */}
+                <Box
+                  className={saldoPendienteCalculado > 0 ? "fila alerta" : "fila ok"}
+                  sx={{ mt: 1 }}
+                >
+                  <Typography variant="body2" fontWeight="bold">
                     Saldo pendiente
                   </Typography>
-                  <Typography
-                    variant="body2"
-                    fontWeight="bold"
-                    sx={{ color: saldoPendienteCalculado > 0 ? "warning.main" : "text.secondary" }}
-                  >
-                    {saldoPendienteCalculado.toLocaleString("es-CO", {
-                      style: "currency",
-                      currency: "COP",
-                    })}
+                  <Typography variant="body2" fontWeight="bold">
+                    {formatearMoneda(saldoPendienteCalculado)}
                   </Typography>
                 </Box>
-              </Box>
+              </Paper>
             </Grid>
+
           </Grid>
         </DialogContent>
         <DialogActions sx={{ justifyContent: "center", gap: 2, px: 3, pb: 3 }}>
-          <Button variant="danger" onClick={handleCerrar} disabled={guardando}>
+          <Button variant="contained" color="error" onClick={handleCerrar} disabled={guardando}>
             Cancelar
           </Button>
-          <Button variant="success" onClick={handleGuardar} disabled={guardando}>
-            {guardando
-              ? "Guardando..."
-              : factura
-                ? "Guardar Cambios"
-                : "Crear Factura"}
+          <Button variant="contained" color="success" onClick={handleGuardar} disabled={guardando}>
+            {guardando ? "Guardando..." : "Crear Factura"}
           </Button>
         </DialogActions>
       </Dialog>
@@ -712,6 +982,5 @@ FacturaFormDialog.propTypes = {
   open: PropTypes.bool.isRequired,
   onClose: PropTypes.func.isRequired,
   cliente: PropTypes.object,
-  factura: PropTypes.object,
   onGuardado: PropTypes.func,
 };

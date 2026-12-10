@@ -1,0 +1,32 @@
+{
+  /*
+    Reglas de la Realtime Database — demo Mi negocio.com
+  */
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    /*
+      El TIMBRE de solicitudes nuevas. La tienda lo toca sin sesión (en la demo
+      no hay servidor), así que solo se acepta esa forma exacta.
+    */
+    "timbreCotizaciones": {
+      ".read": "auth != null",
+      ".write": "newData.exists()",
+      "cotizacionId": { ".validate": "newData.isString() && newData.val().length <= 40" },
+      "en": { ".validate": "newData.val() === now" },
+      "$otro": { ".validate": false }
+    },
+
+    /* Presencia en línea: cada visitante solo puede escribir su propio nodo. */
+    "usuariosConectados": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid == $uid",
+        "online": { ".validate": "newData.isBoolean()" },
+        "timestamp": { ".validate": "newData.isNumber()" },
+        "$otro": { ".validate": false }
+      }
+    }
+  }
+}
