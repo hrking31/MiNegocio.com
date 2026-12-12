@@ -512,7 +512,7 @@ export default function KioskAdminCotizaciones() {
     );
 
   if (cargando) {
-    return <LoadingLogo height="40vh" text="Cargando solicitudes..." />;
+    return <LoadingLogo variante="ondas" height="40vh" text="Cargando solicitudes..." />;
   }
 
   return (

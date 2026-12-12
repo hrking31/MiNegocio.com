@@ -456,7 +456,7 @@ export default function SeguimientoClientes() {
   }, [seleccion, clientesConSeguimiento]);
 
   if (loading) {
-    return <LoadingLogo height="40vh" text="Cargando seguimiento de clientes..." />;
+    return <LoadingLogo variante="ondas" height="40vh" text="Cargando seguimiento de clientes..." />;
   }
 
   // El buscador y los filtros, cuando no hay columna de filtros: arriba de

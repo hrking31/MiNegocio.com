@@ -11,6 +11,7 @@
 // borra solo cuando la persona toca "Cerrar sesión".
 import { deleteDoc, doc, serverTimestamp, setDoc } from "firebase/firestore";
 import { db } from "../Components/Firebase/Firebase";
+import { UID_DUENO } from "../demo/dueno";
 
 const LLAVE_ID = "idAparato";
 const LLAVE_ANOTADO = "aparatoAnotadoEn";
@@ -86,6 +87,8 @@ const guardarAnotado = (uid) => {
 export const anotarAparato = async (uid, { forzar = false } = {}) => {
   const id = idDeEsteAparato();
   if (!uid || !id) return;
+  // La demo es pública: los aparatos del dueño no se anotan.
+  if (uid === UID_DUENO) return;
   if (!forzar && Date.now() - leerAnotado(uid) < CADA) return;
 
   await setDoc(doc(db, "users", uid, "aparatos", id), {

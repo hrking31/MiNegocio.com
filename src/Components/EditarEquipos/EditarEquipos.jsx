@@ -199,7 +199,7 @@ const EditarEquipos = ({
     }
   };
 
-  if (loading) return <LoadingLogo text="Guardando cambios..." />;
+  if (loading) return <LoadingLogo variante="anillo" text="Guardando cambios..." />;
 
   const colores = coloresDelFormulario(theme);
   const llenar = anchoCompleto;

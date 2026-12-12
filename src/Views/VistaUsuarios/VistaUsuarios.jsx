@@ -37,6 +37,7 @@ import CrearUsuario from "../../Components/Usuarios/CrearUsuario";
 import EliminarUsuarioDialogo from "../../Components/Usuarios/EliminarUsuarioDialogo";
 import AvatarUsuario from "../../Components/Usuarios/AvatarUsuario";
 import useUsuarios from "../../Components/Usuarios/useUsuarios";
+import { UID_DUENO } from "../../demo/dueno";
 import { estadoConexion, filtrarUsuarios } from "../../Components/Usuarios/usuarios";
 import useSnackbar from "../../Hooks/useSnackbar";
 import { usePantallaCompacta, usePantallaBaja, ALINEAR_CON_EL_BORDE } from "../../Utils/pantalla";
@@ -105,7 +106,9 @@ export default function VistaUsuarios() {
   const { usuarios, cargando, error, recargar } = useUsuarios();
   const usuario = id ? usuarios.find((u) => u.id === id) || null : null;
   const esperando = cargando && usuarios.length === 0;
-  const editar = segundo === "editar" && usuario !== null;
+  // La ficha del dueño es solo para mirar: nadie la edita ni la elimina aquí.
+  const soloVista = usuario?.id === UID_DUENO;
+  const editar = segundo === "editar" && usuario !== null && !soloVista;
   const conFranja = conCajon && (creando || usuario !== null);
   const ancho = vistaAncha || conFranja;
   // Mientras se vuelve a leer (recién creada) todavía no aparece: no avisar.
@@ -303,13 +306,14 @@ export default function VistaUsuarios() {
         llenarAlto={!isFullScreen}
         enDosPisos={fichaEnDosPisos}
         rolYSesionesAlLado={pantallaBaja && !isFullScreen}
+        soloVista={soloVista}
       />
     );
   }
 
   let contenido;
   if (esperando) {
-    contenido = <LoadingLogo height="40vh" text="Cargando usuarios..." />;
+    contenido = <LoadingLogo variante="ondas" height="40vh" text="Cargando usuarios..." />;
   } else if (conFranja) {
     contenido = (
       <>
@@ -477,8 +481,8 @@ export default function VistaUsuarios() {
           {iconoPie("Deshacer los cambios", RestartAltIcon, "warning.main", { type: "reset", form: ID_FORMULARIO })}
         </>
       )}
-      {usuario && !editar && iconoPie("Editar usuario", EditIcon, "custom.accent", { onClick: abrirEditor })}
-      {usuario && iconoPie("Eliminar usuario", DeleteOutlineIcon, "error.main", { onClick: () => setVerEliminar(true) })}
+      {usuario && !editar && !soloVista && iconoPie("Editar usuario", EditIcon, "custom.accent", { onClick: abrirEditor })}
+      {usuario && !soloVista && iconoPie("Eliminar usuario", DeleteOutlineIcon, "error.main", { onClick: () => setVerEliminar(true) })}
       {iconoPie("Ir al menú", DashboardIcon, "custom.accent", { onClick: () => irA("/adminforms") })}
     </>
   );

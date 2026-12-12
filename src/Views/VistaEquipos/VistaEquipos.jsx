@@ -38,6 +38,7 @@ import LoadingLogo from "../../Components/LoadingLogo/LoadingLogo";
 import AppSnackbar from "../../Components/AppSnackbar/AppSnackbar";
 import useSnackbar from "../../Hooks/useSnackbar";
 import { fetchEquiposData } from "../../Store/Slices/equiposSlice";
+import { puedeCambiarEquipo } from "../../demo/dueno";
 import { usePantallaCompacta, usePantallaBaja, ALINEAR_CON_EL_BORDE } from "../../Utils/pantalla";
 
 // Con este id los botones del encabezado y del pie guardan y deshacen.
@@ -75,7 +76,7 @@ const VistaEquipos = ({ editando = false, creando = false }) => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const { id } = useParams();
-  const { name, photoURL, role, genero, permisos } = useSelector((state) => state.user);
+  const { uid, name, photoURL, role, genero, permisos } = useSelector((state) => state.user);
   const puedeCrear = permisos.includes("crearEquipos");
   const isFullScreen = usePantallaCompacta();
   // EL CELULAR ACOSTADO: los botones del pie pasan a una columna a la
@@ -98,7 +99,9 @@ const VistaEquipos = ({ editando = false, creando = false }) => {
   const { equipos: catalogo, loading: cargandoCatalogo } = useSelector((state) => state.equipos);
   const equipo = id ? catalogo.find((e) => e.id === id) || null : null;
   const esperandoCatalogo = catalogo.length === 0 && cargandoCatalogo;
-  const editar = editando && equipo !== null;
+  // Equipo de muestra: solo el dueño lo edita o elimina (ver demo/dueno.js).
+  const protegido = equipo !== null && !puedeCambiarEquipo(equipo.id, uid);
+  const editar = editando && equipo !== null && !protegido;
   const aviso =
     id && !equipo && !esperandoCatalogo ? "Ese equipo ya no está en el catálogo: elige otro." : null;
 
@@ -195,6 +198,7 @@ const VistaEquipos = ({ editando = false, creando = false }) => {
       onEliminar={() => setVerEliminar(true)}
       // En el celular, EDITAR y Eliminar van en el pie.
       conBotones={!isFullScreen}
+      protegido={protegido}
       // En el computador, en una fila al alto de la pantalla; en el celular,
       // la foto arriba y los datos debajo.
       llenarAlto={!isFullScreen}
@@ -219,7 +223,7 @@ const VistaEquipos = ({ editando = false, creando = false }) => {
 
   let contenido;
   if (esperandoCatalogo) {
-    contenido = <LoadingLogo height="40vh" text="Cargando equipos..." />;
+    contenido = <LoadingLogo variante="ondas" height="40vh" text="Cargando equipos..." />;
   } else if (creando) {
     contenido = (
       <>
@@ -378,14 +382,14 @@ const VistaEquipos = ({ editando = false, creando = false }) => {
             </IconButton>
           </Tooltip>
         </>
-      ) : (
+      ) : protegido ? null : (
         <Tooltip title="Editar equipo">
           <IconButton aria-label="Editar equipo" onClick={abrirEditor} sx={{ ...botonPie, color: "custom.accent" }}>
             <EditIcon />
           </IconButton>
         </Tooltip>
       )}
-      {!creando && (
+      {!creando && !protegido && (
         <Tooltip title="Eliminar equipo">
           <IconButton onClick={() => setVerEliminar(true)} sx={{ ...botonPie, color: "error.main" }}>
             <DeleteOutlineIcon />

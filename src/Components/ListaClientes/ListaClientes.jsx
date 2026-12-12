@@ -452,7 +452,7 @@ export default function ListaClientes() {
     </Typography>
   );
 
-  const listaCargando = <LoadingLogo height="40vh" text="Cargando clientes..." />;
+  const listaCargando = <LoadingLogo variante="ondas" height="40vh" text="Cargando clientes..." />;
 
   if (esMovil) {
     return (
@@ -889,7 +889,7 @@ export default function ListaClientes() {
       <ClienteFormDialog
         open={crearClienteOpen}
         onClose={() => setCrearClienteOpen(false)}
-        onGuardado={fetchClientes}
+        onGuardado={refrescarTrasCambio}
       />
 
       <AppSnackbar snackbar={snackbar} onClose={closeSnackbar} />

@@ -62,7 +62,10 @@ export default function FichaUsuario({
   llenarAlto = false,
   enDosPisos = false,
   rolYSesionesAlLado = false,
+  soloVista = false,
 }) {
+  // La ficha del dueño se mira: sin botones, sin sesiones y sin correo.
+  const conAcciones = conBotones && !soloVista;
   const theme = useTheme();
   const acento = theme.palette.custom.accent;
   const colores = coloresDeUsuarios(theme);
@@ -101,7 +104,14 @@ export default function FichaUsuario({
     </Stack>
   );
 
-  const botones = conBotones && (
+  // En la ficha del dueño, en lugar de los botones, la invitación a probar.
+  const invitacion = soloVista && (
+    <Typography variant="body2" color="text.secondary" sx={{ textAlign: "center", mt: "auto", pt: 2 }}>
+      Ficha del dueño: solo para mirar. ¡Anímate a crear tu propio usuario y prueba la app!
+    </Typography>
+  );
+
+  const botones = soloVista ? invitacion : conBotones && (
     <Stack spacing={1.25} sx={{ width: "100%", mt: "auto", pt: 2 }}>
       <Button variant="contained" color="accent" startIcon={<EditIcon />} onClick={onEditar} fullWidth>
         EDITAR
@@ -188,7 +198,7 @@ export default function FichaUsuario({
         }}
       >
         <Dato nombre="Nombre">{usuario.name || "Sin nombre"}</Dato>
-        <Dato nombre="Correo">{usuario.email}</Dato>
+        {!soloVista && <Dato nombre="Correo">{usuario.email}</Dato>}
         <Dato nombre="Género">{GENEROS[usuario.genero] || "Sin elegir"}</Dato>
       </Box>
     </Seccion>
@@ -209,7 +219,7 @@ export default function FichaUsuario({
     </Seccion>
   );
 
-  const seccionSesiones = (
+  const seccionSesiones = !soloVista && (
     <Seccion
       titulo="SESIONES ABIERTAS"
       icono={<DevicesIcon />}
@@ -266,7 +276,8 @@ export default function FichaUsuario({
           {seccionRol}
           {seccionSesiones}
         </Box>
-        {conBotones && (
+        {invitacion}
+        {conAcciones && (
           <Stack direction="row" spacing={1.5} sx={{ flexShrink: 0 }}>
             <Button variant="contained" color="accent" startIcon={<EditIcon />} onClick={onEditar} fullWidth>
               EDITAR
@@ -346,4 +357,5 @@ FichaUsuario.propTypes = {
   enDosPisos: PropTypes.bool,
   // La pantalla más alta que ancha (una tableta de pie).
   rolYSesionesAlLado: PropTypes.bool,
+  soloVista: PropTypes.bool,
 };

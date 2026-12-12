@@ -554,7 +554,7 @@ export default function ListaCuentasCobro() {
     );
 
   if (cargando) {
-    return <LoadingLogo height="40vh" text="Cargando cuentas de cobro..." />;
+    return <LoadingLogo variante="ondas" height="40vh" text="Cargando cuentas de cobro..." />;
   }
 
   return (

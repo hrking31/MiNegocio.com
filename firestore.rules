@@ -14,18 +14,44 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    // LOS EQUIPOS DE MUESTRA solo los cambia el dueño; los que se creen
+    // después, cualquiera. La lista y el UID son los de src/demo/dueno.js.
+    function esDueno() {
+      return sesion() && request.auth.uid == "rPay2dLWNRVbhJZhdEqeyEBJZml1";
+    }
+
+    function equiposProtegidos() {
+      return [
+        "APq7k6ZR88JKyH3P5IcW",
+        "ROZKYUbvI3xg2jvxOZfm",
+        "Rn6Rsch6dEWphLNMjFwl",
+        "a77hk0r7dbdfu94r7cfl",
+        "dWjNWPUDeEV9RyIfqFGU",
+        "kVvegpyZNN8PRBhEMRxM",
+        "q08jWB4FNldniRxdapRm",
+        "rD4cQUYBfxuK2W2ZYu2G"
+      ];
+    }
+
+    // El id de una foto es su ruta con "~": {equipoId}~nombre.
+    function fotoLibre(archivoId) {
+      return !(archivoId.split("~")[0] in equiposProtegidos()) || esDueno();
+    }
+
     // Catálogo: la tienda se ve sin sesión.
     match /equipos/{equipoId} {
       allow read: if true;
-      allow write: if sesion();
+      allow write: if sesion()
+        && (!(equipoId in equiposProtegidos()) || esDueno());
     }
 
     // Las fotos, guardadas como texto (ver src/demo/almacen.js). Las de
     // documentos de identidad no se ven sin sesión.
     match /archivos/{archivoId} {
       allow get: if sesion() || !archivoId.matches('documentos~.*');
-      allow list, delete: if sesion();
-      allow create, update: if sesion()
+      allow list: if sesion();
+      allow delete: if sesion() && fotoLibre(archivoId);
+      allow create, update: if sesion() && fotoLibre(archivoId)
         && request.resource.data.keys().hasOnly(["ruta", "carpeta", "dato", "creadoEn"])
         && request.resource.data.dato is string
         && request.resource.data.dato.size() < 250000;
@@ -35,7 +61,14 @@ service cloud.firestore {
     // (demo: true). Las fichas de cuentas reales no se pueden tocar.
     match /users/{userId} {
       allow read: if sesion();
-      allow create: if sesion() && request.resource.data.get("demo", false) == true;
+      // La ficha del dueño no es de muestra (nadie más la cambia ni la borra):
+      // solo su cuenta la crea, y sin correo.
+      allow create: if sesion()
+        && ((userId != "rPay2dLWNRVbhJZhdEqeyEBJZml1"
+              && request.resource.data.get("demo", false) == true)
+          || (esDueno() && userId == request.auth.uid
+              && request.resource.data.keys().hasOnly(
+                  ["name", "genero", "role", "permisos", "photoURL", "createdAt"])));
       allow update: if sesion()
         && ((resource.data.get("demo", false) == true
               && request.resource.data.get("demo", false) == true)

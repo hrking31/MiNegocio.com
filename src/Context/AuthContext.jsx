@@ -3,13 +3,15 @@ import RolesPermisos from "../Components/RolesPermisos/RolesPermisos";
 import PropTypes from "prop-types";
 import { useDispatch } from "react-redux";
 import { auth, db, functions } from "../Components/Firebase/Firebase";
-import { doc, onSnapshot } from "firebase/firestore";
+import { doc, getDoc, onSnapshot, serverTimestamp, setDoc } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { onValue, ref, set } from "firebase/database";
 import { database } from "../Components/Firebase/Firebase";
 import {
   signInAnonymously,
   signInWithEmailAndPassword,
+  signInWithPopup,
+  GoogleAuthProvider,
   onAuthStateChanged,
   signOut,
   sendEmailVerification,
@@ -20,6 +22,7 @@ import { setUsuariosConectados } from "../Store/Slices/presenciaSlice";
 import { registrarConexion } from "../Components/presenciaUsuarios/presenciaUsuarios";
 import { authContext } from "./useAuth";
 import mantenerPizarra from "../demo/pizarra";
+import { UID_DUENO } from "../demo/dueno";
 import { anotarAparato, idDeEsteAparato, olvidarAparato } from "../Utils/aparatos";
 import {
   empezarActivacion,
@@ -71,6 +74,24 @@ const ponerAlDiaElCarne = async (currentUser, role) => {
   }
 };
 
+// La ficha del dueño, para que salga en Usuarios: sin correo, y sin "demo",
+// así las reglas no dejan que un visitante la cambie o la borre.
+const fichaDelDueno = async (cuenta) => {
+  const referencia = doc(db, "users", cuenta.uid);
+  const ficha = await getDoc(referencia);
+  if (ficha.exists()) return ficha.data();
+  const nueva = {
+    name: cuenta.displayName || "Dueño",
+    genero: "",
+    role: "administrador",
+    permisos: RolesPermisos.administrador,
+    photoURL: cuenta.photoURL || null,
+    createdAt: serverTimestamp(),
+  };
+  await setDoc(referencia, nueva);
+  return nueva;
+};
+
 export function AuthProvider({ children }) {
   const dispatch = useDispatch();
   const [user, setUser] = useState(null);
@@ -106,6 +127,14 @@ export function AuthProvider({ children }) {
 
   // LA DEMO: cada visitante recibe su propia sesión, sin registro ni clave.
   const entrarComoVisitante = () => signInAnonymously(auth);
+
+  // EL DUEÑO entra con su cuenta de Google. Responde si era la suya.
+  const entrarComoDueno = async () => {
+    const proveedor = new GoogleAuthProvider();
+    proveedor.setCustomParameters({ prompt: "select_account" });
+    const { user: cuenta } = await signInWithPopup(auth, proveedor);
+    return cuenta.uid === UID_DUENO;
+  };
 
   // Los correos de Firebase (confirmar y recuperar la clave) en español.
   const recuperarClave = (email) => {
@@ -190,11 +219,21 @@ export function AuthProvider({ children }) {
         return;
       }
 
-      if (currentUser.isAnonymous) {
+      // El dueño entra igual que un visitante (sin ficha, sin confirmar
+      // correo); lo único que cambia es su UID, que las reglas reconocen.
+      const esDueno = currentUser.uid === UID_DUENO;
+
+      // Una cuenta de Google que no sea la del dueño no entra a la app.
+      if (!esDueno && currentUser.providerData?.[0]?.providerId === "google.com") {
+        signOut(auth);
+        return;
+      }
+
+      if (currentUser.isAnonymous || esDueno) {
         const visitante = {
           uid: currentUser.uid,
-          email: "visitante@demo",
-          name: "Visitante",
+          email: esDueno ? currentUser.email : "visitante@demo",
+          name: esDueno ? "Dueño" : "Visitante",
           genero: "",
           role: "administrador",
           permisos: RolesPermisos.administrador,
@@ -210,6 +249,17 @@ export function AuthProvider({ children }) {
         setUser(visitante);
         dispatch(setUserData(visitante));
         setLoading(false);
+        // El nombre y la foto del dueño salen de su ficha.
+        if (esDueno) {
+          fichaDelDueno(currentUser)
+            .then((ficha) => {
+              if (auth.currentUser?.uid !== currentUser.uid) return;
+              const conFicha = { ...visitante, name: ficha.name, photoURL: ficha.photoURL || null };
+              setUser(conFicha);
+              dispatch(setUserData(conFicha));
+            })
+            .catch((error) => console.error("No se pudo leer la ficha del dueño:", error));
+        }
         return;
       }
 
@@ -370,6 +420,7 @@ export function AuthProvider({ children }) {
       value={{
         login,
         entrarComoVisitante,
+        entrarComoDueno,
         logout,
         user,
         loading,

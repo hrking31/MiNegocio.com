@@ -34,6 +34,7 @@ import { leerTotalesPanel } from "./totalesPanelDb";
 import { contarCotizacionesDelMes, contarCuentasCobroDelMes } from "./documentosDelMesDb";
 import HeaderUsuarioConModal from "../../Components/HeaderUsuario/HeaderUsuario";
 import BotonAvisos from "../../Components/Avisos/BotonAvisos";
+import BotonModo from "../../Components/BotonModo/BotonModo";
 import { formatearMoneda } from "../../Utils/formato";
 
 // En la pantalla de pie, los KPI de la fila de arriba, en este orden: los de
@@ -437,7 +438,13 @@ export default function AdminForms() {
             conSalida
             // También con el celular acostado, aunque pase de 915px.
             compacto={isFullScreen}
-            acciones={<BotonAvisos />}
+            accionCompacta={<BotonModo color="inherit" />}
+            acciones={
+              <>
+                <BotonModo />
+                <BotonAvisos />
+              </>
+            }
           />
         </Box>
       </Box>

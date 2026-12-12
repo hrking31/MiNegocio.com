@@ -151,7 +151,7 @@ const CrearEquipos = ({ anchoCompleto = false, idFormulario, fotosPorFila, onCam
     }
   };
 
-  if (loading) return <LoadingLogo text="Creando equipo..." />;
+  if (loading) return <LoadingLogo variante="anillo" text="Creando equipo..." />;
 
   const colores = coloresDelFormulario(theme);
   // En el computador, con las secciones al alto de la pantalla, los campos

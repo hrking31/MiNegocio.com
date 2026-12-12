@@ -38,7 +38,7 @@ import LogoCarne from "./LogoCarne";
 import PuertaCarne from "../PuertaCarne/PuertaCarne";
 import Despedida from "../PuertaCarne/Despedida";
 
-export default function HeaderUsuario({ name, photoURL, role, genero, vista, cotId, icono, descripcion, compacto, conLogo, acciones, sinIrAlMenu, conSalida }) {
+export default function HeaderUsuario({ name, photoURL, role, genero, vista, cotId, icono, descripcion, compacto, conLogo, acciones, accionCompacta, sinIrAlMenu, conSalida }) {
   const theme = useTheme();
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -158,7 +158,11 @@ export default function HeaderUsuario({ name, photoURL, role, genero, vista, cot
 
       const downloadURL = await getDownloadURL(storageRef);
 
-      await updateProfile(currentUser, { photoURL: downloadURL });
+      // En la demo la foto es texto (data:) y no cabe en el perfil de la
+      // cuenta: queda solo en la ficha.
+      if (!downloadURL.startsWith("data:")) {
+        await updateProfile(currentUser, { photoURL: downloadURL });
+      }
 
       const userDocRef = doc(db, "users", currentUser.uid);
       await updateDoc(userDocRef, { photoURL: downloadURL });
@@ -346,6 +350,7 @@ export default function HeaderUsuario({ name, photoURL, role, genero, vista, cot
           {conLogo && (
             <Box sx={{ ml: "auto", flexShrink: 0, zIndex: 1, display: "flex", alignItems: "center", gap: 0.5 }}>
               {conTienda && botonTienda}
+              {accionCompacta}
               {carne(44)}
             </Box>
           )}
@@ -386,13 +391,17 @@ export default function HeaderUsuario({ name, photoURL, role, genero, vista, cot
               py: 1.25,
             }}
           >
-            {/* Quien esta trabajando */}
+            {/* Quien esta trabajando. NO SE ENCOGE: con muchos botones (editar
+                equipos) este bloque se aplastaba, el nombre desaparecía y el
+                saludo quedaba sobre la línea. Lo que cede es la vista; el
+                nombre solo se corta si pasa del ancho máximo. */}
             <Box
               sx={{
                 display: "flex",
                 alignItems: "center",
                 gap: 1.5,
-                minWidth: 0,
+                flexShrink: 0,
+                maxWidth: 220,
               }}
             >
               {/* LA FOTO, CUADRADA (2026-10-22): va en el cuadro donde
@@ -512,7 +521,13 @@ export default function HeaderUsuario({ name, photoURL, role, genero, vista, cot
                   <Typography
                     variant="subtitle2"
                     noWrap
-                    sx={{ color: "text.secondary", lineHeight: 1.3 }}
+                    sx={{
+                      color: "text.secondary",
+                      lineHeight: 1.3,
+                      // En ventanas angostas la descripción no cabe; el número
+                      // de cotización sí se sigue mostrando.
+                      display: { xs: cotId ? "block" : "none", lg: "block" },
+                    }}
                   >
                     {cotId || descripcion}
                   </Typography>
@@ -694,6 +709,8 @@ HeaderUsuario.propTypes = {
   conLogo: PropTypes.bool,
   // Solo en computador: los botones propios de la vista, junto al logo.
   acciones: PropTypes.node,
+  // En celular no caben las `acciones`: esto va junto al carné.
+  accionCompacta: PropTypes.node,
   // Solo en computador: saca el botón "Ir al menú" de al lado del logo.
   sinIrAlMenu: PropTypes.bool,
   // Solo en el menú: el carné es la salida ("Terminar turno").

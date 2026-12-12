@@ -86,7 +86,7 @@ export default function CrearUsuario({ idFormulario, anchoCompleto = false, onTe
     }
   };
 
-  if (creando) return <LoadingLogo height="40vh" text="Creando usuario..." />;
+  if (creando) return <LoadingLogo variante="anillo" height="40vh" text="Creando usuario..." />;
 
   // En el computador ancho, lo de adentro de un recuadro se reparte el alto
   // que le da la grilla, con aire entre una cosa y otra.

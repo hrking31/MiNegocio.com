@@ -38,7 +38,7 @@ export default defineConfig({
         start_url: "/",
         display: "standalone",
         background_color: "#ffffff",
-        theme_color: "#ffffff",
+        theme_color: "#0B5960",
         icons: [
           {
             src: "/web-app-manifest-192x192.png",

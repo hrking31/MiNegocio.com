@@ -90,15 +90,15 @@ export const CustomThemeProvider = ({ children }) => {
     // componentes leen SIEMPRE de la paleta — nunca de un hex suelto.
     // Para recolorear la app, cambiar acá.
     //
-    // Mi negocio.com usa este mismo tema de Mi negocio.com con su propia marca:
-    // MORADO para las acciones principales y VERDE MENTA para los acentos.
-    // Los nombres de las constantes quedan como en Mi negocio.com para que el
-    // tema se pueda seguir sincronizando sin choques; los valores son los
-    // de mi-negocio.
-    const AZUL_ACERO = "#241E33"; // morado noche
-    const AZUL_ACERO_CLARO = "#352D4A";
-    const AZUL_NOCHE = "#15111D";
-    const AMARILLO = "#63E6BE"; // verde menta: el acento de noche
+    // Mi negocio.com usa este mismo tema con su propia marca, tomada del logo:
+    // VERDE AZULADO profundo para las acciones principales y DURAZNO / CORAL
+    // para los acentos. Los nombres de las constantes quedan como en
+    // Ferrequipos para que el tema se pueda seguir sincronizando sin choques;
+    // los valores son los de mi-negocio.
+    const AZUL_ACERO = "#10282B"; // verde azulado noche
+    const AZUL_ACERO_CLARO = "#1C3C40";
+    const AZUL_NOCHE = "#0A1B1D";
+    const AMARILLO = "#FFBE98"; // durazno del logo: el acento de noche
     // El amarillo de los importes. Es aparte del amarillo de marca —que tira a
     // dorado y vive en los acentos y el navbar— porque acá se necesita un
     // amarillo limpio, que se lea como cifra y no como adorno.
@@ -113,7 +113,7 @@ export const CustomThemeProvider = ({ children }) => {
     //
     // Sirve SOLO de día: sobre el azul noche se queda en 1.75:1, así que de
     // noche el acento es el amarillo.
-    const AZUL_LOGO = "#08714F"; // verde menta profundo: 5.9:1 con letra blanca
+    const AZUL_LOGO = "#C2410C"; // coral quemado: 5.2:1 con letra blanca
     const VERDE = "#16A34A";
     const VERDE_OSCURO = "#15803D";
     const ROJO = "#DC2626";
@@ -132,8 +132,8 @@ export const CustomThemeProvider = ({ children }) => {
     // noche, porque sobre el fondo azul noche los tonos oscuros desaparecen.
     // De noche todos los rellenos llevan letra OSCURA; de día, blanca —salvo
     // el verde, que con blanca se queda en 3.3:1 y necesita letra oscura.
-    const AZUL_ACCION = "#7C4DFF"; // morado de marca: 4.8:1 con letra blanca
-    const AZUL_ACCION_NOCHE = "#9775FA";
+    const AZUL_ACCION = "#0E6B73"; // verde azulado de marca: 6.3:1 con letra blanca
+    const AZUL_ACCION_NOCHE = "#5CC8C0";
     const VERDE_NOCHE = "#22C55E";
     const ROJO_NOCHE = "#EF4444";
     // El borde de la acción neutra en modo claro (el botón de contorno).
@@ -145,8 +145,8 @@ export const CustomThemeProvider = ({ children }) => {
     // De noche va una versión aclarada: el rojo del isotipo sobre el azul
     // noche se queda en 2.43:1 y un borde necesita 3:1. El aclarado da 4.03:1
     // sobre la tarjeta oscura, y el exacto da 5.75:1 sobre la clara.
-    const ROJO_LOGO = "#7C4DFF"; // morado de marca
-    const ROJO_LOGO_NOCHE = "#B197FC";
+    const ROJO_LOGO = "#0E6B73"; // verde azulado de marca
+    const ROJO_LOGO_NOCHE = "#7DD3CC";
     const AZUL_LLAMADA = "#0284C7";
     const AZUL_LLAMADA_OSCURO = "#0369A1";
     // El verde oficial de WhatsApp. Es marca ajena: no se toca ni se adapta al
@@ -158,16 +158,16 @@ export const CustomThemeProvider = ({ children }) => {
     // Negro puro. Solo se usa translúcido, para oscurecer una foto por debajo
     // de un ícono; nunca como color de relleno ni de letra.
     const NEGRO = "#000000";
-    const NIEVE = "#F8FAFC";
-    const CONCRETO = "#F1F5F9";
+    const NIEVE = "#F8FBFB";
+    const CONCRETO = "#EDF3F3";
     const GRIS_TEXTO = "#475569";
     const GRIS_SUAVE = "#94A3B8";
     const GRIS_CAPTION = "#64748B";
     // Un gris claro, el escalón que sigue después de CONCRETO. Se llamaba
     // BORDE_CLARO, pero de bordes ya no se ocupa —de eso se encarga
     // BORDE_INPUT— así que el nombre mentía.
-    const CEMENTO = "#E2E8F0";
-    const BORDE_INPUT = "#CBD5E1";
+    const CEMENTO = "#DCE8E8";
+    const BORDE_INPUT = "#BFD0D1";
     // La tabla de la cuenta de cobro en pantalla: la misma de su PDF, sobre una
     // hoja que es blanca en los dos modos.
     const AZUL_TABLA_DOCUMENTO = "#2980B9";

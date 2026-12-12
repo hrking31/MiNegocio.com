@@ -298,7 +298,7 @@ export default function ClienteDetalle() {
   };
 
   if (loading) {
-    return <LoadingLogo height="40vh" text="Cargando cliente..." />;
+    return <LoadingLogo variante="ondas" height="40vh" text="Cargando cliente..." />;
   }
 
   if (notFound) {

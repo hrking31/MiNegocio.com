@@ -16,7 +16,7 @@ import PuertaCarne from "../../Components/PuertaCarne/PuertaCarne";
 export default function VistaAcceso() {
   const { user, loading } = useAuth();
 
-  if (loading) return <LoadingLogo />;
+  if (loading) return <LoadingLogo variante="manos" />;
   if (user) return <Navigate to="/adminforms" replace />;
 
   return (

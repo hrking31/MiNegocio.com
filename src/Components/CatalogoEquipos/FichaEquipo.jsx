@@ -109,7 +109,8 @@ function TiraDeFotos({ fotos, vista, onVer, acento }) {
               aria-pressed={i === vista}
               sx={{
                 flex: `0 0 ${anchoMiniatura}`,
-                aspectRatio: "4 / 3",
+                aspectRatio: "1 / 1",
+                bgcolor: "common.white",
                 borderRadius: 1.5,
                 overflow: "hidden",
                 outline: i === vista ? `2px solid ${acento}` : "none",
@@ -121,7 +122,7 @@ function TiraDeFotos({ fotos, vista, onVer, acento }) {
                 src={miniaturaDe(foto)}
                 alt=""
                 loading="lazy"
-                sx={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                sx={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }}
               />
             </ButtonBase>
           ))}
@@ -167,6 +168,7 @@ export default function FichaEquipo({
   conBotones = true,
   llenarAlto = false,
   enDosPisos = false,
+  protegido = false,
 }) {
   const theme = useTheme();
   const colores = coloresDelFormulario(theme);
@@ -188,7 +190,7 @@ export default function FichaEquipo({
         borderRadius: 2,
         overflow: "hidden",
         // Con foto, el blanco de la tienda (las fotos vienen sobre blanco).
-        bgcolor: actual && llenarAlto ? "common.white" : "action.hover",
+        bgcolor: actual ? "common.white" : "action.hover",
         display: "grid",
         placeItems: "center",
       }}
@@ -203,8 +205,7 @@ export default function FichaEquipo({
             inset: 0,
             width: "100%",
             height: "100%",
-            // Alta, entera; en el cuadro de 4 a 3, recortada para llenarlo.
-            objectFit: llenarAlto ? "contain" : "cover",
+            objectFit: "contain",
           }}
         />
       ) : (
@@ -309,7 +310,16 @@ export default function FichaEquipo({
 
   // `enColumna`: en dos pisos van al lado de los textos de la cotización, uno
   // encima del otro (pedido del dueño, 2026-10-30), y no en su propia fila.
-  const botonesEn = (enColumna) => conBotones && (
+  const botonesEn = (enColumna) => protegido ? (
+    // Equipo de muestra: en lugar de los botones, el aviso.
+    <Typography
+      variant="body2"
+      color="text.secondary"
+      sx={{ textAlign: "center", alignSelf: "center", ...(enColumna ? { width: 170 } : { mt: "auto", pt: 1 }) }}
+    >
+      Equipo de muestra: no se puede editar ni eliminar. ¡Anímate a crear el tuyo y pruébalo!
+    </Typography>
+  ) : conBotones && (
     <Stack
       direction={enColumna ? "column" : "row"}
       spacing={1.5}
@@ -471,4 +481,5 @@ FichaEquipo.propTypes = {
   conBotones: PropTypes.bool,
   llenarAlto: PropTypes.bool,
   enDosPisos: PropTypes.bool,
+  protegido: PropTypes.bool,
 };

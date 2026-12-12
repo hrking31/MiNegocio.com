@@ -32,7 +32,7 @@ import {
 // (el formulario de Login).
 
 const ARRIBA = 170; // espacio sobre el carné para el mosquetón y un tramo de cinta
-const CINTA_AZUL = "#08714F";
+const CINTA_AZUL = "#0B5960";
 
 const balanceo = keyframes`
   0% { transform: rotate(0); }

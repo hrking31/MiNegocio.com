@@ -36,7 +36,7 @@ export default function KioskDetail() {
     }
   }, [error, showSnackbar]);
 
-  if (loading || !equipo) return <LoadingLogo text="Cargando datos del equipo..." />;
+  if (loading || !equipo) return <LoadingLogo variante="intercambio" text="Cargando datos del equipo..." />;
 
   return (
     <Box

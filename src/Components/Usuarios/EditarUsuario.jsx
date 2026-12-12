@@ -89,7 +89,7 @@ export default function EditarUsuario({ usuario, idFormulario, anchoCompleto = f
     }
   };
 
-  if (guardando) return <LoadingLogo height="40vh" text="Guardando..." />;
+  if (guardando) return <LoadingLogo variante="anillo" height="40vh" text="Guardando..." />;
 
   const datos = (
     <Seccion titulo="DATOS" icono={<PersonIcon />} color={colores.datos} cambiado={datosCambiados}>

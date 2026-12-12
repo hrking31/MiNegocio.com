@@ -18,7 +18,7 @@ export function ProtectedRoutes({ children, allowedRoles }) {
   const { user, loading, correoVerificado, dosPasos } = useAuth();
 
   if (loading) {
-    return <LoadingLogo />;
+    return <LoadingLogo variante="nombre" />;
   }
 
   // Sin sesión, a la puerta de la app del personal, que es su dirección sola
@@ -36,7 +36,7 @@ export function ProtectedRoutes({ children, allowedRoles }) {
   // Los dos pasos son obligatorios: sin ellos, tampoco hay panel.
   if (EXIGIR_DOS_PASOS && dosPasos !== "activo") {
     return (
-      <Suspense fallback={<LoadingLogo />}>
+      <Suspense fallback={<LoadingLogo variante="nombre" />}>
         <VistaActivarDosPasos />
       </Suspense>
     );

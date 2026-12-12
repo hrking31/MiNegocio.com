@@ -1,0 +1,319 @@
+/* Las siete pantallas de carga. Los colores del logo (verde y durazno) son fijos
+   porque son la marca; todo lo demás sale de las variables del theme
+   (--ff-acento, --ff-texto-suave) y cambia solo con el modo claro/oscuro. */
+
+.ll-escena {
+  position: relative;
+  width: 100%;
+  max-width: 320px;
+  min-height: 190px;
+  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ll-marca {
+  width: 100px;
+  height: 100px;
+  overflow: visible;
+  z-index: 2;
+}
+.ll-flechas {
+  transform-origin: 256px 220px;
+}
+
+/* ---------- intercambio ---------- */
+.ll-v-intercambio {
+  animation: ll-latir 2.6s ease-in-out infinite;
+}
+.ll-v-intercambio .ll-flechas {
+  animation: ll-giro 2.6s cubic-bezier(0.6, 0, 0.3, 1) infinite;
+}
+@keyframes ll-giro {
+  to { transform: rotate(360deg); }
+}
+@keyframes ll-latir {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.07); }
+}
+
+/* ---------- anillo ---------- */
+.ll-anillo {
+  position: relative;
+  width: 150px;
+  height: 150px;
+}
+.ll-anillo-arco {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+.ll-anillo-fondo {
+  stroke: color-mix(in srgb, var(--ff-texto-suave) 30%, transparent);
+}
+.ll-anillo-lleno {
+  stroke: var(--ff-acento);
+  stroke-dasharray: 427.3;
+  stroke-dashoffset: 427.3;
+  animation: ll-llenar-anillo 2.4s ease-in-out infinite;
+}
+.ll-anillo .ll-marca {
+  position: absolute;
+  left: 27px;
+  top: 27px;
+  width: 96px;
+  height: 96px;
+}
+@keyframes ll-llenar-anillo {
+  0% { stroke-dashoffset: 427.3; }
+  75%, 90% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+
+/* ---------- camión ---------- */
+.ll-camion-escena {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
+.ll-camion {
+  animation: ll-bote 0.45s ease-in-out infinite;
+  overflow: visible;
+}
+.ll-rueda {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ll-rodar 0.6s linear infinite;
+}
+.ll-ruta {
+  margin-top: -14px; /* el dibujo deja aire abajo: la ruta sube hasta las ruedas */
+  width: 78%;
+  height: 4px;
+  border-radius: 2px;
+  background: repeating-linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--ff-texto-suave) 45%, transparent) 0 18px,
+    transparent 18px 34px
+  );
+  animation: ll-ruta 0.5s linear infinite;
+}
+.ll-humo {
+  fill: var(--ff-texto-suave);
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ll-humo 1.2s ease-out infinite;
+}
+.ll-humo-2 { animation-delay: 0.4s; }
+@keyframes ll-ruta { to { background-position: -34px 0; } }
+@keyframes ll-bote {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+@keyframes ll-rodar { to { transform: rotate(360deg); } }
+@keyframes ll-humo {
+  0% { opacity: 0.7; transform: translate(0, 0) scale(0.4); }
+  100% { opacity: 0; transform: translate(-140px, -110px) scale(1.2); }
+}
+
+/* ---------- manos ---------- */
+.ll-manos {
+  position: relative;
+  width: 130px;
+  height: 130px;
+  border-radius: 30px;
+  background: #0b5960;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: ll-cuadro 3s ease-in-out infinite;
+}
+.ll-manos svg {
+  width: 96px;
+  height: 96px;
+  overflow: visible;
+}
+.ll-mitad-i { animation: ll-izq 3s cubic-bezier(0.3, 0, 0.2, 1) infinite; }
+.ll-mitad-d { animation: ll-der 3s cubic-bezier(0.3, 0, 0.2, 1) infinite; }
+.ll-manos-chispa {
+  position: absolute;
+  width: 150px;
+  height: 150px;
+  border-radius: 50%;
+  border: 3px solid var(--ff-acento);
+  opacity: 0;
+  animation: ll-chispa 3s ease-out infinite;
+}
+@keyframes ll-izq {
+  0%, 8% { transform: translateX(-120px); opacity: 0; }
+  40%, 78% { transform: translateX(0); opacity: 1; }
+  100% { transform: translateX(0); opacity: 0; }
+}
+@keyframes ll-der {
+  0%, 8% { transform: translateX(120px); opacity: 0; }
+  40%, 78% { transform: translateX(0); opacity: 1; }
+  100% { transform: translateX(0); opacity: 0; }
+}
+@keyframes ll-cuadro {
+  0%, 38% { transform: scale(1); }
+  44% { transform: scale(1.08); }
+  52%, 100% { transform: scale(1); }
+}
+@keyframes ll-chispa {
+  0%, 38% { opacity: 0; transform: scale(0.7); }
+  42% { opacity: 0.9; }
+  70%, 100% { opacity: 0; transform: scale(1.5); }
+}
+
+/* ---------- nombre ---------- */
+.ll-nombre {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.ll-nombre-marca {
+  width: 56px;
+  height: 56px;
+}
+.ll-palabra {
+  font-family: Montserrat, "Segoe UI", Arial, sans-serif;
+  font-weight: 700;
+  font-size: 2rem;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--ff-texto);
+}
+.ll-palabra span {
+  display: inline-block;
+  opacity: 0;
+  animation: ll-letra 3.2s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
+.ll-palabra .ll-com { color: var(--ff-acento); }
+.ll-linea {
+  width: 200px;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ff-texto-suave) 30%, transparent);
+  overflow: hidden;
+}
+.ll-linea i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #5cc8c0, var(--ff-acento));
+  transform-origin: left;
+  animation: ll-barra 3.2s ease-in-out infinite;
+}
+@keyframes ll-letra {
+  0% { opacity: 0; transform: translateY(22px) rotate(4deg); }
+  14%, 72% { opacity: 1; transform: translateY(0) rotate(0); }
+  90%, 100% { opacity: 0; transform: translateY(-10px); }
+}
+@keyframes ll-barra {
+  0% { transform: scaleX(0); }
+  60%, 80% { transform: scaleX(1); }
+  100% { transform: scaleX(1); opacity: 0; }
+}
+
+/* ---------- tarjetas fantasma del catálogo (CardsEsqueleto) ---------- */
+.ll-esq-foto,
+.ll-esq-linea {
+  position: relative;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--ff-texto-suave) 16%, transparent);
+}
+.ll-esq-foto {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ll-esq-logo {
+  position: relative;
+  z-index: 1;
+  width: 28%;
+  max-width: 110px;
+  height: auto;
+  animation: ll-latir 1.8s ease-in-out infinite;
+}
+.ll-esq-linea {
+  height: 14px;
+  width: 62%;
+  border-radius: 7px;
+}
+.ll-esq-foto::after,
+.ll-esq-linea::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 20%,
+    color-mix(in srgb, var(--ff-acento) 40%, transparent) 50%,
+    transparent 80%
+  );
+  transform: translateX(-100%);
+  animation: ll-brillo 1.5s infinite;
+}
+@keyframes ll-brillo { to { transform: translateX(100%); } }
+
+/* ---------- ondas ---------- */
+.ll-ondas {
+  position: relative;
+  width: 100px;
+  height: 100px;
+}
+.ll-onda {
+  position: absolute;
+  inset: 0;
+  border-radius: 28px;
+  border: 2px solid var(--ff-acento);
+  opacity: 0;
+  animation: ll-onda 2.6s ease-out infinite;
+}
+.ll-onda:nth-child(2) { animation-delay: 0.87s; }
+.ll-onda:nth-child(3) { animation-delay: 1.74s; }
+.ll-campana {
+  position: absolute;
+  top: -14px;
+  right: -14px;
+  z-index: 3;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--ff-acento);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: ll-campana 2.6s ease-in-out infinite;
+}
+.ll-campana svg { width: 16px; height: 16px; fill: #0a1b1d; }
+@keyframes ll-onda {
+  0% { opacity: 0.85; transform: scale(1); }
+  100% { opacity: 0; transform: scale(2.6); }
+}
+@keyframes ll-campana {
+  0%, 60%, 100% { transform: rotate(0) scale(1); }
+  66% { transform: rotate(-18deg) scale(1.15); }
+  72% { transform: rotate(16deg) scale(1.15); }
+  78% { transform: rotate(-10deg); }
+  84% { transform: rotate(8deg); }
+  90% { transform: rotate(0); }
+}
+
+/* Respeta a quien pidió menos movimiento: queda quieto y a la vista. */
+@media (prefers-reduced-motion: reduce) {
+  .ll-escena *,
+  .ll-escena,
+  .ll-esq-foto::after,
+  .ll-esq-linea::after,
+  .ll-esq-logo {
+    animation: none !important;
+  }
+  .ll-palabra span { opacity: 1; }
+  .ll-anillo-lleno { stroke-dashoffset: 107; }
+  .ll-linea i { transform: none; }
+}

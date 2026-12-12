@@ -18,17 +18,6 @@ const nube = vi.hoisted(() => ({
 
 vi.mock("../Firebase/Firebase", () => ({ db: {}, storage: {} }));
 
-// La compresión dibuja la foto en un canvas, y jsdom no dibuja: la foto de
-// prueba nunca llegaría al formulario. Lo que se prueba acá es la pantalla,
-// así que la foto pasa tal cual (imagenUtils tiene su propia lógica aparte).
-vi.mock("../../Utils/imagenUtils", () => ({
-  MAX_IMAGENES_POR_EQUIPO: 5,
-  prepararImagenesParaSubir: async (files) => ({
-    imagenes: Array.from(files),
-    errores: [],
-  }),
-}));
-
 vi.mock("firebase/firestore", () => ({
   collection: (_db, nombre) => nombre,
   // El documento se crea vacío para conocer su id antes de subir las fotos:

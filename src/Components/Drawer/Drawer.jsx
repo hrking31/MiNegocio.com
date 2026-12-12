@@ -36,7 +36,7 @@ import { useDispatch } from "react-redux";
 import Brightness4 from "@mui/icons-material/Brightness4";
 import Brightness7 from "@mui/icons-material/Brightness7";
 import { useColorMode } from "../../Theme/useColorMode";
-import LoadingLogo from "../../Components/LoadingLogo/LoadingLogo.jsx";
+import CardsEsqueleto from "../CardsEsqueleto/CardsEsqueleto.jsx";
 import { abrirWhatsapp, TELEFONO_EMPRESA } from "../../Utils/whatsapp";
 import Place from "@mui/icons-material/Place";
 import IconoCarne from "../HeaderUsuario/IconoCarne";
@@ -192,7 +192,7 @@ export default function MobileDrawerLayout() {
           component="p"
           sx={{ ...sxTextoColumna(22.9), fontSize: "1.15rem", px: 2, pt: 2, pb: 1 }}
         >
-          Elaboración De Rejas En Hierro y Aluminio, Todo En Soldadura.
+          Alquiler de equipos, cotizaciones y cobros, todo en un solo lugar.
         </Typography>
 
         {/* Llamar, al final, como los teléfonos en el computador. */}
@@ -421,7 +421,7 @@ export default function MobileDrawerLayout() {
                 }}
               >
                 <Typography variant="h4" sx={sxTextoColumna(22.9)}>
-                  Elaboración De Rejas En Hierro y Aluminio, Todo En Soldadura.
+                  Alquiler de equipos, cotizaciones y cobros, todo en un solo lugar.
                 </Typography>
               </Box>
 
@@ -558,7 +558,11 @@ export default function MobileDrawerLayout() {
           )}
 
           {loading ? (
-            <LoadingLogo text="Cargando Equipos..." />
+            <Box sx={{ p: { xs: 1, sm: 2 }, mt: 1 }}>
+              <Grid container spacing={1}>
+                <CardsEsqueleto />
+              </Grid>
+            </Box>
           ) : (
             <CardsEquipos />
           )}
