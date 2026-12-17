@@ -43,9 +43,10 @@ jobs:
         with:
           node-version: 22
 
-      # Solo lo necesita este programa: no se agrega al package.json de la app.
+      # Solo lo necesita este programa: se instala aparte, en scripts/, para no
+      # tocar el package.json de la app (instalarlo en la raíz hacía fallar a npm).
       - name: Instalar firebase-admin
-        run: npm install --no-save --no-package-lock firebase-admin
+        run: npm install --prefix scripts --no-save --no-package-lock firebase-admin
 
       - name: Reiniciar
         env:
