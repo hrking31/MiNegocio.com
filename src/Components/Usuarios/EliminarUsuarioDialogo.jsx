@@ -22,8 +22,7 @@ import { nombreDelRol, permisosDelRol } from "./usuarios";
 // la de un equipo: muestra a quién se borra y el botón rojo se activa recién
 // al escribir su correo, para que un toque en falso no se lleve una cuenta.
 //
-// Lo borra el servidor (deleteUser): su cuenta para entrar, su ficha con la
-// lista de aparatos, su foto y su presencia. Lo que hizo —cotizaciones,
+// deleteUser borra su ficha (ver demo/funciones.js). Lo que hizo —cotizaciones,
 // cuentas de cobro— no lo toca.
 //
 // Si es uno mismo, después de borrar se cierra la sesión.
@@ -40,7 +39,6 @@ export default function EliminarUsuarioDialogo({ usuario, esTu = false, open, on
   // 2026-10-28): es único, el nombre se puede repetir.
   const correo = (usuario.email || "").trim();
   const coincide = correo !== "" && escrito.trim().toLowerCase() === correo.toLowerCase();
-  const aparatos = usuario.aparatos?.length || 0;
   // Solo quien factura hace cotizaciones y cuentas de cobro: a los demás el
   // aviso de que se quedan no les toca.
   const factura = permisosDelRol(usuario.role).some((p) => p === "cotizacion" || p === "cuentaCombro");
@@ -87,14 +85,12 @@ export default function EliminarUsuarioDialogo({ usuario, esTu = false, open, on
             </Typography>
             <Typography variant="caption" color="text.secondary">
               {nombreDelRol(usuario.role)}
-              {aparatos > 0 && ` · sesión abierta en ${aparatos === 1 ? "1 aparato" : `${aparatos} aparatos`}`}
             </Typography>
           </Box>
         </Box>
 
         <Typography variant="body2" sx={{ mb: 2 }}>
-          Se borra su cuenta para entrar, su ficha y su foto, y se le cierra la app en todos sus
-          aparatos. <strong>No se puede deshacer.</strong>
+          Se borra su ficha. <strong>No se puede deshacer.</strong>
         </Typography>
 
         {factura && (
@@ -154,7 +150,6 @@ EliminarUsuarioDialogo.propTypes = {
     name: PropTypes.string,
     email: PropTypes.string,
     role: PropTypes.string,
-    aparatos: PropTypes.array,
   }).isRequired,
   esTu: PropTypes.bool,
   open: PropTypes.bool.isRequired,

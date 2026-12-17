@@ -7,14 +7,9 @@
 // cotización y de cada cuenta de cobro, así que eso se pagaba muchas veces al
 // día.
 //
-// Ahora los mantiene el servidor (ver ajustarTotalesPanel y
-// recalcularTotalesPanel en functions/index.js) y acá solo se leen: 1 lectura.
+// Ahora los calcula y guarda demo/pizarra.js, y acá solo se leen: 1 lectura.
 //
-// El documento no lo puede escribir nadie desde el navegador, ni siquiera el
-// administrador: sus reglas dicen `allow write: if false` y solo las funciones
-// —que corren con permisos de administrador— lo tocan.
-//
-// Y la leen solo los roles con clientes y cartera (ver firestore.rules).
+// La leen solo los roles con clientes y cartera (ver firestore.rules).
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "../../Components/Firebase/Firebase";
 

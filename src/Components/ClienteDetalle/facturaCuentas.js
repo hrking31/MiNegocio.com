@@ -476,15 +476,6 @@ export const tramosDeEquipo = (equipo, hoyIso = obtenerFechaHoyBogota()) => {
 // Se resuelve en orden y gana el primero. El orden no es un detalle: un equipo
 // devuelto NO figura vencido aunque haya vuelto tarde —ya volvió—, y uno que
 // se pasó de su fecha ampliada es vencido, no "ampliación".
-export const ESTADOS_EQUIPO_EN_ORDEN = [
-  "pendiente",
-  "activo",
-  "ampliacion",
-  "vencido",
-  "porRecoger",
-  "devuelto",
-];
-
 export const calcularEstadoEquipo = (equipo, hoyIso = obtenerFechaHoyBogota()) => {
   if (!sigueAfuera(equipo)) return "devuelto";
   // Se pactó la entrega: ya no corre ni vence, solo falta que llegue. Manda
@@ -1547,14 +1538,6 @@ export const facturaSeVencioAlgunaVez = (doc) =>
 
 // ── El estado de la factura ────────────────────────────────────────────
 
-export const ESTADOS_FACTURA_EN_ORDEN = [
-  "pendiente",
-  "activa",
-  "vencida",
-  "cobro",
-  "finalizada",
-];
-
 export const calcularEstadoFactura = (doc, hoyIso = obtenerFechaHoyBogota()) => {
   const equipos = equiposDe(doc);
 
@@ -1678,21 +1661,6 @@ export const plazoVencidoFactura = (doc, hoyIso = obtenerFechaHoyBogota()) => {
 
 export const hayEquiposAlDia = (doc, hoyIso = obtenerFechaHoyBogota()) =>
   equiposDe(doc).some(({ equipo }) => equipoAlDia(equipo, hoyIso));
-
-// Los equipos que pasaron a vencidos con el cambio de día: hoy están vencidos,
-// ayer no. Existe para poder avisar por EQUIPO y no por factura — una factura
-// figura vencida en cuanto UNO de sus equipos lo está, así que la que ya está
-// en seguimiento no volvería a "entrar" nunca más y el segundo equipo vencería
-// en silencio.
-export const equiposQueVencieronHoy = (doc, hoyIso, ayerIso) =>
-  equiposDe(doc)
-    .filter(
-      ({ equipo }) =>
-        sigueAfuera(equipo) &&
-        equipoVencido(equipo, hoyIso) &&
-        !equipoVencido(equipo, ayerIso),
-    )
-    .map(({ equipo }) => equipo);
 
 // ── La cuenta del cliente ──────────────────────────────────────────────
 
@@ -1896,19 +1864,6 @@ export const calcularAporteFactura = (doc, hoyIso = obtenerFechaHoyBogota()) => 
     pagosPorEstado: pagosPendientes ? { [estado]: pagosPendientes } : {},
   };
 };
-
-// Lo que cambió un detalle entre dos aportes, solo las casillas que se
-// movieron. Es lo que el disparador del servidor suma a la pizarra.
-const diferenciaEntre = (antes, despues) =>
-  Object.fromEntries(
-    Object.entries(sumarPorTipo(despues, antes, -1)).filter(([, cantidad]) => cantidad !== 0),
-  );
-
-export const diferenciaPorTipo = (antes, despues) =>
-  diferenciaEntre(antes.equiposPorTipo, despues.equiposPorTipo);
-
-export const diferenciaPorEstado = (antes, despues) =>
-  diferenciaEntre(antes.pagosPorEstado, despues.pagosPorEstado);
 
 export const calcularTotalesFacturas = (facturas, hoyIso = obtenerFechaHoyBogota()) =>
   (Array.isArray(facturas) ? facturas : []).reduce(

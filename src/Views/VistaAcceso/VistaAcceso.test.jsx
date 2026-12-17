@@ -12,8 +12,6 @@ import VistaAcceso from "./VistaAcceso";
 const sesion = (cambios = {}) => ({
   user: null,
   loading: false,
-  correoVerificado: true,
-  dosPasos: "activo",
   entrarComoVisitante: vi.fn(),
   logout: vi.fn(),
   ...cambios,
@@ -50,6 +48,15 @@ describe("La puerta del personal", () => {
 
     expect(screen.getByText("Menú del sistema")).toBeInTheDocument();
     expect(screen.queryByText("Acceso a la demo")).not.toBeInTheDocument();
+  });
+
+  it("viniendo de la demo, muestra el carné aunque haya sesión", () => {
+    abrir(sesion({ user: { uid: "u1", role: "administrador" } }), {
+      pathname: "/acceso",
+      state: { desdeDemo: true },
+    });
+
+    expect(screen.getByRole("button", { name: "CONTINUAR" })).toBeInTheDocument();
   });
 
   it("sin sesión, una pantalla del sistema lleva a la puerta", () => {

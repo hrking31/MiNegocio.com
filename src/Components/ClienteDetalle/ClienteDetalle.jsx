@@ -186,8 +186,8 @@ export default function ClienteDetalle() {
 
         // El estado del cliente es el único que se guarda, para que la lista
         // de clientes pueda filtrar sin leer las facturas de todos. De
-        // mantenerlo al día se encarga el servidor (ver ajustarTotalesPanel y
-        // recalcularTotalesPanel en functions/index.js): esta pantalla solía
+        // mantenerlo al día se encarga demo/pizarra.js:
+        // esta pantalla solía
         // corregirlo al abrirse, y esa era exactamente la falla —el estado
         // solo se ponía al día si alguien pasaba por acá—.
         //

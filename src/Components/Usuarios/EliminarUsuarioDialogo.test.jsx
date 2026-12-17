@@ -17,7 +17,6 @@ const aida = {
   name: "Aida Pérez",
   email: "aida@minegocio.com",
   role: "gestorEditor",
-  aparatos: [],
 };
 
 const abrir = (usuario = aida, props = {}) => {

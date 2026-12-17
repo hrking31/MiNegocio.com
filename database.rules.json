@@ -25,6 +25,8 @@
         ".write": "auth != null && auth.uid == $uid",
         "online": { ".validate": "newData.isBoolean()" },
         "timestamp": { ".validate": "newData.isNumber()" },
+        "nombre": { ".validate": "newData.isString() && newData.val().length <= 20" },
+        "rol": { ".validate": "newData.isString() && newData.val().length <= 30" },
         "$otro": { ".validate": false }
       }
     }

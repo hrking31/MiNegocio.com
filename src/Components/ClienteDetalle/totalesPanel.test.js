@@ -1,8 +1,6 @@
 import {
   calcularAporteFactura,
   calcularTotalesFacturas,
-  diferenciaPorEstado,
-  diferenciaPorTipo,
 } from "./facturaCuentas";
 import { unEquipo, unEquipoDevuelto, unaFactura } from "../../test/facturas";
 
@@ -207,49 +205,6 @@ describe("el detalle por equipo", () => {
   });
 });
 
-describe("diferenciaPorTipo", () => {
-  const conEquipos = (equipos) => unaFactura({ fechaCreacion: "2026-08-10", equipos });
-
-  it("al devolver una parte, resta solo lo que volvió", () => {
-    const antes = calcularAporteFactura(
-      conEquipos([
-        unEquipo({ nombre: "ANDAMIO", cantidad: 10 }),
-        unEquipo({ nombre: "RUEDAS", cantidad: 4 }),
-      ]),
-      HOY,
-    );
-    const despues = calcularAporteFactura(
-      conEquipos([
-        unEquipoDevuelto({ nombre: "ANDAMIO", cantidad: 4 }),
-        unEquipo({ nombre: "ANDAMIO", cantidad: 6 }),
-        unEquipo({ nombre: "RUEDAS", cantidad: 4 }),
-      ]),
-      HOY,
-    );
-
-    // Las ruedas no se movieron: no aparecen.
-    expect(diferenciaPorTipo(antes, despues)).toEqual({ ANDAMIO: -4 });
-  });
-
-  it("una factura nueva suma todo, y una borrada lo resta", () => {
-    const doc = conEquipos([unEquipo({ nombre: "ANDAMIO", cantidad: 5 })]);
-    const nada = calcularAporteFactura(null, HOY);
-    const aporte = calcularAporteFactura(doc, HOY);
-
-    expect(diferenciaPorTipo(nada, aporte)).toEqual({ ANDAMIO: 5 });
-    expect(diferenciaPorTipo(aporte, nada)).toEqual({ ANDAMIO: -5 });
-  });
-
-  it("si no se movió ningún equipo, no hay nada que sumar", () => {
-    const aporte = calcularAporteFactura(
-      conEquipos([unEquipo({ nombre: "ANDAMIO", cantidad: 5 })]),
-      HOY,
-    );
-
-    expect(diferenciaPorTipo(aporte, aporte)).toEqual({});
-  });
-});
-
 describe("calcularTotalesFacturas", () => {
   it("suma el aporte de todas", () => {
     const totales = calcularTotalesFacturas(
@@ -355,27 +310,5 @@ describe("el detalle por estado", () => {
     expect(totales.pagosPorEstado.activa).toBe(560000);
     expect(totales.pagosPorEstado.cobro).toBe(30000);
     expect(suma).toBe(totales.pagosPendientes);
-  });
-});
-
-describe("diferenciaPorEstado", () => {
-  it("al devolver todo debiendo plata, el saldo pasa de «activa» a «cobro»", () => {
-    const antes = calcularAporteFactura(factura({ pagado: 20000 }), HOY);
-    const despues = calcularAporteFactura(factura({ devueltos: 10, pagado: 20000 }), HOY);
-
-    expect(diferenciaPorEstado(antes, despues)).toEqual({ activa: -480000, cobro: 30000 });
-  });
-
-  it("un abono solo baja su casilla", () => {
-    const antes = calcularAporteFactura(factura(), HOY);
-    const despues = calcularAporteFactura(factura({ abonos: [{ monto: 150000 }] }), HOY);
-
-    expect(diferenciaPorEstado(antes, despues)).toEqual({ activa: -150000 });
-  });
-
-  it("si la plata no se movió, no hay nada que sumar", () => {
-    const aporte = calcularAporteFactura(factura(), HOY);
-
-    expect(diferenciaPorEstado(aporte, aporte)).toEqual({});
   });
 });

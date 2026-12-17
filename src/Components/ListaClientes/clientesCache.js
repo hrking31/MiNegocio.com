@@ -11,8 +11,7 @@
 //
 // CÓMO SE RESUELVE
 //
-// El servidor mantiene una sola fecha —el sello— con el último cambio que hubo
-// en los clientes (ver sellarCambioDeClientes en functions/index.js). Al abrir
+// Una sola fecha —el sello— dice cuándo fue el último cambio en los clientes. Al abrir
 // la lista se mira SOLO esa fecha, que es 1 lectura:
 //
 //   - coincide con la de la copia guardada  ->  se usa la copia, 0 lecturas

@@ -17,7 +17,7 @@ import {
   where,
 } from "firebase/firestore";
 import { ref, serverTimestamp as horaRtdb, set } from "firebase/database";
-import { database, db } from "../Components/Firebase/Firebase";
+import { auth, database, db } from "../Components/Firebase/Firebase";
 import RolesPermisos from "../Components/RolesPermisos/RolesPermisos";
 
 const MAXIMO_USUARIOS = 20;
@@ -57,6 +57,7 @@ const FUNCIONES = {
       role,
       permisos: RolesPermisos[role],
       demo: true,
+      creadoPor: auth.currentUser.uid,
       createdAt: serverTimestamp(),
     });
     return { success: true, uid: ficha.id };
@@ -79,12 +80,6 @@ const FUNCIONES = {
     await deleteDoc(encontrado.ref);
     return { success: true };
   },
-
-  // Los usuarios de muestra no tienen sesiones que cerrar.
-  cerrarSesiones: async () => ({ success: true }),
-  cerrarSesionAparato: async () => ({ success: true }),
-  quitarDosPasos: async () => ({ success: true }),
-  sincronizarMiRol: async () => ({ cambio: false }),
 
   async crearCotizacion(datos) {
     if (!datos?.items?.length) {

@@ -102,7 +102,7 @@ export default function SeguimientoClientes() {
         // más ni uno menos. No es una aproximación.
         //
         // Esto se apoya en que el estado guardado sea confiable, y lo es desde
-        // que lo mantiene el servidor (ver functions/index.js). Cuando lo
+        // que lo mantiene demo/pizarra.js. Cuando lo
         // corregían las pantallas al abrirse no se podía hacer: un cliente
         // vencido anoche seguía marcado activo y habría quedado fuera de la
         // lista de cobros, que es el peor error posible acá.
@@ -120,8 +120,7 @@ export default function SeguimientoClientes() {
 
         // Esta pantalla no guarda nada: solo mira. El estado de cada factura
         // se calcula acá mismo, y del estado del CLIENTE —lo único que se
-        // guarda— se encarga el servidor (ver ajustarTotalesPanel y
-        // recalcularTotalesPanel en functions/index.js). Esta pantalla lo
+        // guarda— se encarga demo/pizarra.js. Esta pantalla lo
         // corregía al abrirse, y esa era justamente la falla: si nadie entraba
         // acá, la lista de clientes mostraba estados viejos.
         const resultados = await Promise.all(

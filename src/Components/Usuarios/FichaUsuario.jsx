@@ -4,10 +4,8 @@ import EditIcon from "@mui/icons-material/Edit";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import PersonIcon from "@mui/icons-material/Person";
 import VerifiedUserIcon from "@mui/icons-material/VerifiedUser";
-import DevicesIcon from "@mui/icons-material/Devices";
 import Seccion from "../FormularioEquipo/Seccion";
 import AvatarUsuario from "./AvatarUsuario";
-import AparatosUsuario from "./AparatosUsuario";
 import MenuDelRol from "./MenuDelRol";
 import { coloresDeUsuarios } from "./piezasUsuarios";
 import { rolDe } from "./usuarios";
@@ -31,8 +29,7 @@ const GENEROS = { femenino: "Femenino", masculino: "Masculino" };
 // LA FICHA DE UNA PERSONA (2026-10-28), como la de un equipo: lo que tiene
 // guardado, para mirarlo antes de editarlo o eliminarlo.
 // - El carné: su cara con el aro de conexión, nombre, correo, rol y estado.
-// - DATOS (azul), ROL (naranja, con lo que ve en el menú) y SESIONES ABIERTAS
-//   (verde), con la papelera por aparato, cerrar todas y quitar los dos pasos.
+// - DATOS (azul) y ROL (naranja, con lo que ve en el menú).
 //
 // `conBotones`: EDITAR y ELIMINAR al pie del carné; en el celular van en el
 // pie de la pantalla. `llenarAlto`: en el computador (desde 916px), el carné
@@ -40,37 +37,28 @@ const GENEROS = { femenino: "Femenino", masculino: "Masculino" };
 //
 // `enDosPisos` (con `llenarAlto`): de 960 a 1032px, como la ficha de un
 // equipo (pedido del dueño, 2026-10-29): arriba el carné y DATOS, mitad y
-// mitad; abajo ROL, angosto y con su menú de a dos, y SESIONES al lado, del
-// mismo alto; y EDITAR y ELIMINAR al final. Se desplaza si no cabe. Es para
-// una tableta de pie: arriba mide lo justo y el alto que sobra se lo lleva el
-// piso de abajo, donde las casillas del rol y la lista de sesiones crecen
-// (2026-10-30).
+// mitad; abajo ROL a todo lo ancho; y EDITAR y ELIMINAR al final. Se
+// desplaza si no cabe. Es para una tableta de pie.
 //
-// `rolYSesionesAlLado` (con `llenarAlto`): en una pantalla baja —un iPad mini
-// acostado— ROL y SESIONES van lado a lado debajo de DATOS; uno debajo del
-// otro, las sesiones quedaban aplastadas (pedido del dueño, 2026-10-30).
+// `menuCompacto` (con `llenarAlto`): en una pantalla baja —un iPad mini
+// acostado— el menú del rol se achica para que quepa.
 export default function FichaUsuario({
   usuario,
   conexion,
-  esTu = false,
   onEditar,
   onEliminar,
-  onCerrarSesionAparato,
-  onCerrarSesiones,
-  onQuitarDosPasos,
   conBotones = true,
   llenarAlto = false,
   enDosPisos = false,
-  rolYSesionesAlLado = false,
-  soloVista = false,
+  menuCompacto = false,
+  nota,
+  sinEditar = false,
+  sinEliminar = false,
 }) {
-  // La ficha del dueño se mira: sin botones, sin sesiones y sin correo.
-  const conAcciones = conBotones && !soloVista;
   const theme = useTheme();
   const acento = theme.palette.custom.accent;
   const colores = coloresDeUsuarios(theme);
   const rol = rolDe(usuario.role);
-  const aparatos = usuario.aparatos || [];
   const nombre = usuario.name || usuario.email || "este usuario";
 
   const etiquetas = (
@@ -92,8 +80,7 @@ export default function FichaUsuario({
         size="small"
         label={conexion.largo}
         sx={{
-          // En el carné angosto (ROL y SESIONES lado a lado) no cabe en un
-          // renglón: se parte en dos en vez de salirse (2026-10-30).
+          // En un carné angosto no cabe en un renglón: se parte en dos.
           height: "auto",
           minHeight: 24,
           "& .MuiChip-label": { whiteSpace: "normal", textAlign: "center" },
@@ -104,30 +91,34 @@ export default function FichaUsuario({
     </Stack>
   );
 
-  // En la ficha del dueño, en lugar de los botones, la invitación a probar.
-  const invitacion = soloVista && (
-    <Typography variant="body2" color="text.secondary" sx={{ textAlign: "center", mt: "auto", pt: 2 }}>
-      Ficha del dueño: solo para mirar. ¡Anímate a crear tu propio usuario y prueba la app!
+  // Por qué hay botones apagados, si los hay.
+  const aviso = nota && (
+    <Typography variant="body2" color="text.secondary" sx={{ textAlign: "center", pt: 1 }}>
+      {nota}
     </Typography>
   );
 
-  const botones = soloVista ? invitacion : conBotones && (
+  const botones = (
     <Stack spacing={1.25} sx={{ width: "100%", mt: "auto", pt: 2 }}>
-      <Button variant="contained" color="accent" startIcon={<EditIcon />} onClick={onEditar} fullWidth>
-        EDITAR
-      </Button>
-      <Button variant="outlined" color="error" startIcon={<DeleteOutlineIcon />} onClick={onEliminar} fullWidth>
-        ELIMINAR
-      </Button>
+      {conBotones && (
+        <>
+          <Button variant="contained" color="accent" startIcon={<EditIcon />} onClick={onEditar} disabled={sinEditar} fullWidth>
+            EDITAR
+          </Button>
+          <Button variant="outlined" color="error" startIcon={<DeleteOutlineIcon />} onClick={onEliminar} disabled={sinEliminar} fullWidth>
+            ELIMINAR
+          </Button>
+        </>
+      )}
+      {aviso}
     </Stack>
   );
 
   const carne = llenarAlto ? (
     <Box
       sx={{
-        // En dos pisos, la mitad del ancho (ver abajo). Con ROL y SESIONES
-        // lado a lado, más angosto: el ancho les hace falta a ellos.
-        width: enDosPisos ? "auto" : rolYSesionesAlLado ? 240 : 300,
+        // En dos pisos, la mitad del ancho (ver abajo).
+        width: enDosPisos ? "auto" : 300,
         minWidth: 0,
         flexShrink: 0,
         boxSizing: "border-box",
@@ -149,11 +140,6 @@ export default function FichaUsuario({
         sx={{ mt: 1.5, fontWeight: 800, color: acento, lineHeight: 1.2, overflowWrap: "anywhere" }}
       >
         {nombre}
-        {esTu && (
-          <Typography component="span" variant="body2" color="text.secondary" sx={{ display: "block", fontWeight: 600 }}>
-            (tú)
-          </Typography>
-        )}
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mt: -0.5, overflowWrap: "anywhere" }}>
         {usuario.email}
@@ -176,7 +162,6 @@ export default function FichaUsuario({
       <Box sx={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 0.5 }}>
         <Typography sx={{ fontFamily: '"Montserrat", sans-serif', fontWeight: 800, fontSize: "1.2rem", color: acento, lineHeight: 1.2 }}>
           {nombre}
-          {esTu && " (tú)"}
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
           {usuario.email}
@@ -198,7 +183,7 @@ export default function FichaUsuario({
         }}
       >
         <Dato nombre="Nombre">{usuario.name || "Sin nombre"}</Dato>
-        {!soloVista && <Dato nombre="Correo">{usuario.email}</Dato>}
+        <Dato nombre="Correo">{usuario.email}</Dato>
         <Dato nombre="Género">{GENEROS[usuario.genero] || "Sin elegir"}</Dato>
       </Box>
     </Seccion>
@@ -212,28 +197,9 @@ export default function FichaUsuario({
       </Typography>
       <MenuDelRol
         rol={usuario.role}
-        compacto={!llenarAlto || enDosPisos || rolYSesionesAlLado}
-        columnas={enDosPisos || rolYSesionesAlLado ? 2 : 3}
-        llenar={enDosPisos || rolYSesionesAlLado}
-      />
-    </Seccion>
-  );
-
-  const seccionSesiones = !soloVista && (
-    <Seccion
-      titulo="SESIONES ABIERTAS"
-      icono={<DevicesIcon />}
-      color={colores.sesiones}
-      encoge={llenarAlto && !enDosPisos}
-    >
-      <AparatosUsuario
-        nombre={nombre}
-        aparatos={aparatos}
-        onCerrarSesionAparato={onCerrarSesionAparato}
-        onCerrarSesiones={onCerrarSesiones}
-        onQuitarDosPasos={onQuitarDosPasos}
-        estira={enDosPisos || rolYSesionesAlLado}
-        fechaDebajo={rolYSesionesAlLado}
+        compacto={!llenarAlto || enDosPisos || menuCompacto}
+        columnas={enDosPisos ? 2 : 3}
+        llenar={enDosPisos}
       />
     </Seccion>
   );
@@ -264,25 +230,14 @@ export default function FichaUsuario({
           {carne}
           <Box sx={{ minWidth: 0, display: "flex", flexDirection: "column" }}>{seccionDatos}</Box>
         </Box>
-        {/* ROL (su menú de a dos) y SESIONES, mitad y mitad (2026-10-30). */}
-        <Box
-          sx={{
-            flex: "1 1 auto",
-            display: "grid",
-            gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-            gap: 2,
-          }}
-        >
-          {seccionRol}
-          {seccionSesiones}
-        </Box>
-        {invitacion}
-        {conAcciones && (
+        <Box sx={{ flex: "1 1 auto", display: "grid" }}>{seccionRol}</Box>
+        {aviso}
+        {conBotones && (
           <Stack direction="row" spacing={1.5} sx={{ flexShrink: 0 }}>
-            <Button variant="contained" color="accent" startIcon={<EditIcon />} onClick={onEditar} fullWidth>
+            <Button variant="contained" color="accent" startIcon={<EditIcon />} onClick={onEditar} disabled={sinEditar} fullWidth>
               EDITAR
             </Button>
-            <Button variant="outlined" color="error" startIcon={<DeleteOutlineIcon />} onClick={onEliminar} fullWidth>
+            <Button variant="outlined" color="error" startIcon={<DeleteOutlineIcon />} onClick={onEliminar} disabled={sinEliminar} fullWidth>
               ELIMINAR
             </Button>
           </Stack>
@@ -295,30 +250,9 @@ export default function FichaUsuario({
     return (
       <Box sx={{ ...marco, gap: 3 }}>
         {carne}
-        {/* Sin barra para desplazar (pedido del dueño, 2026-10-28): si no
-            cabe, se achican las sesiones y solo su lista se desplaza. */}
         <Stack spacing={2} sx={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "hidden" }}>
           {seccionDatos}
-          {rolYSesionesAlLado ? (
-            <Box
-              sx={{
-                flex: 1,
-                minHeight: 0,
-                display: "grid",
-                gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-                gridTemplateRows: "minmax(0, 1fr)",
-                gap: 2,
-              }}
-            >
-              {seccionRol}
-              {seccionSesiones}
-            </Box>
-          ) : (
-            <>
-              {seccionRol}
-              {seccionSesiones}
-            </>
-          )}
+          {seccionRol}
         </Stack>
       </Box>
     );
@@ -329,7 +263,6 @@ export default function FichaUsuario({
       {carne}
       {seccionDatos}
       {seccionRol}
-      {seccionSesiones}
       {botones}
     </Stack>
   );
@@ -342,20 +275,17 @@ FichaUsuario.propTypes = {
     email: PropTypes.string,
     genero: PropTypes.string,
     role: PropTypes.string,
-    aparatos: PropTypes.array,
   }).isRequired,
   // Lo que da estadoConexion (ver usuarios.js).
   conexion: PropTypes.shape({ enLinea: PropTypes.bool, largo: PropTypes.string }).isRequired,
-  esTu: PropTypes.bool,
   onEditar: PropTypes.func.isRequired,
   onEliminar: PropTypes.func.isRequired,
-  onCerrarSesionAparato: PropTypes.func.isRequired,
-  onCerrarSesiones: PropTypes.func.isRequired,
-  onQuitarDosPasos: PropTypes.func.isRequired,
   conBotones: PropTypes.bool,
   llenarAlto: PropTypes.bool,
   enDosPisos: PropTypes.bool,
-  // La pantalla más alta que ancha (una tableta de pie).
-  rolYSesionesAlLado: PropTypes.bool,
-  soloVista: PropTypes.bool,
+  menuCompacto: PropTypes.bool,
+  // Explica los botones apagados.
+  nota: PropTypes.string,
+  sinEditar: PropTypes.bool,
+  sinEliminar: PropTypes.bool,
 };

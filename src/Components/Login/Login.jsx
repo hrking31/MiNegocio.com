@@ -1,13 +1,18 @@
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Box, Button, Typography } from "@mui/material";
+import { Box, Button, TextField, Typography } from "@mui/material";
 import { useAuth } from "../../Context/useAuth";
 import useSnackbar from "../../Hooks/useSnackbar";
 import AppSnackbar from "../AppSnackbar/AppSnackbar";
 import LogoNegocio from "../../assets/MiNegocio.svg";
+import { UID_DUENO } from "../../demo/dueno";
+import { AVISO_NOMBRE_RESERVADO, MAXIMO_APODO, leerApodo, nombreReservado } from "../Usuarios/usuarios";
 
 // Vive DENTRO del carné de la puerta (ver PuertaCarne y VistaAcceso): el logo,
 // el botón de visitante y el código de barras de adorno. Los visitantes entran
-// con una sesión anónima; el ingreso con Google es solo para el dueño.
+// con una sesión anónima y, si quieren, un apodo; el ingreso con Google es solo
+// para el dueño. Con la sesión ya abierta (quien vuelve desde la demo), el
+// botón es CONTINUAR.
 //
 // El carné es blanco también en modo oscuro (es el objeto de la marca), así
 // que adentro los colores son fijos, de día.
@@ -26,6 +31,16 @@ const botonVerde = {
   "&:hover": { bgcolor: "#0B5960", boxShadow: "none" },
 };
 
+// El campo, con colores de día como el resto del carné.
+const campo = {
+  "& .MuiInputBase-input": { color: TINTA },
+  "& .MuiInputLabel-root": { color: SUAVE },
+  "& .MuiInputLabel-root.Mui-focused": { color: VERDE },
+  "& .MuiOutlinedInput-notchedOutline": { borderColor: "#C9CEDC" },
+  "& .MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline": { borderColor: VERDE },
+  "& .MuiFormHelperText-root": { color: SUAVE, textAlign: "center", mx: 0 },
+};
+
 // La "G" de Google con sus cuatro colores.
 const LogoGoogle = () => (
   <svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true">
@@ -38,7 +53,9 @@ const LogoGoogle = () => (
 
 export default function Login() {
   const navigate = useNavigate();
-  const { entrarComoVisitante, entrarComoDueno } = useAuth();
+  const { user, entrarComoVisitante, entrarComoDueno } = useAuth();
+  const esDueno = user?.uid === UID_DUENO;
+  const [apodo, setApodo] = useState(leerApodo);
   const { snackbar, showSnackbar, closeSnackbar } = useSnackbar("error");
 
   const handleDueno = async () => {
@@ -54,10 +71,15 @@ export default function Login() {
     }
   };
 
-  const handleVisitante = async () => {
+  const handleVisitante = async (event) => {
+    event.preventDefault();
     closeSnackbar();
+    if (!esDueno && nombreReservado(apodo)) {
+      showSnackbar(AVISO_NOMBRE_RESERVADO);
+      return;
+    }
     try {
-      await entrarComoVisitante();
+      if (!esDueno) await entrarComoVisitante(apodo);
       navigate("/adminforms");
     } catch (error) {
       console.error("No se pudo entrar como visitante:", error);
@@ -93,16 +115,32 @@ export default function Login() {
           Acceso a la demo
         </Typography>
 
-        <Button variant="contained" onClick={handleVisitante} sx={botonVerde}>
-          ENTRAR COMO VISITANTE
-        </Button>
+        <Box component="form" onSubmit={handleVisitante} sx={{ display: "grid", gap: "10px" }}>
+          {!esDueno && (
+            <TextField
+              size="small"
+              label="¿Cómo te llamas? (opcional)"
+              value={apodo}
+              onChange={(e) => setApodo(e.target.value)}
+              autoComplete="off"
+              inputProps={{ maxLength: MAXIMO_APODO }}
+              helperText="Usa un apodo: los demás visitantes lo verán."
+              sx={campo}
+            />
+          )}
+          <Button type="submit" variant="contained" sx={botonVerde}>
+            {user ? "CONTINUAR" : "ENTRAR COMO VISITANTE"}
+          </Button>
+        </Box>
         <Typography sx={{ font: '400 12px "Open Sans", sans-serif', color: SUAVE, textAlign: "center" }}>
           Sin registro ni contraseña. No escribas datos reales.
         </Typography>
 
-        <Button size="small" onClick={handleDueno} startIcon={<LogoGoogle />} sx={{ color: SUAVE }}>
-          Soy el dueño
-        </Button>
+        {!esDueno && (
+          <Button size="small" onClick={handleDueno} startIcon={<LogoGoogle />} sx={{ color: SUAVE }}>
+            Soy el dueño
+          </Button>
+        )}
       </Box>
 
       {/* El pie del carné: un código de barras de adorno. */}

@@ -1,4 +1,4 @@
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../Context/useAuth";
 import Login from "../../Components/Login/Login";
 import LoadingLogo from "../../Components/LoadingLogo/LoadingLogo";
@@ -11,13 +11,15 @@ import PuertaCarne from "../../Components/PuertaCarne/PuertaCarne";
 // dentro de la misma app de la tienda, y al día siguiente a su propia app.
 //
 // Es un carné de empleado que cae colgado de su cinta, con el botón de
-// visitante adentro (PuertaCarne + Login). Con la sesión ya abierta no hay nada que
-// hacer acá: pasa al menú, sin animación.
+// visitante adentro (PuertaCarne + Login). Con la sesión ya abierta pasa
+// directo al menú, salvo que venga de la ventana de la demo: ahí se muestra
+// el carné, con el botón CONTINUAR.
 export default function VistaAcceso() {
   const { user, loading } = useAuth();
+  const desdeDemo = useLocation().state?.desdeDemo === true;
 
   if (loading) return <LoadingLogo variante="manos" />;
-  if (user) return <Navigate to="/adminforms" replace />;
+  if (user && !desdeDemo) return <Navigate to="/adminforms" replace />;
 
   return (
     <PuertaCarne>

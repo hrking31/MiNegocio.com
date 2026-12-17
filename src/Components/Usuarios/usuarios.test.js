@@ -1,13 +1,12 @@
 import RolesPermisos from "../RolesPermisos/RolesPermisos";
-import { faltanEnLaClave } from "../../Utils/requisitosClave";
 import {
   ROLES,
   estadoConexion,
   filtrarUsuarios,
-  generarClave,
   iniciales,
   nombreDelRol,
   permisosDelRol,
+  nombreReservado,
 } from "./usuarios";
 
 // Lo que comparten las piezas de la pantalla de Usuarios (2026-10-28).
@@ -93,18 +92,12 @@ describe("filtrarUsuarios", () => {
   });
 });
 
-describe("generarClave", () => {
-  it("siempre cumple todos los requisitos de la contraseña", () => {
-    for (let i = 0; i < 200; i += 1) {
-      expect(faltanEnLaClave(generarClave())).toEqual([]);
-    }
+describe("nombreReservado", () => {
+  it.each(["Dueño", "dueno", "EL  DUEÑO", "d.u.e.ñ.o", "Propietario"])("no deja usar %s", (nombre) => {
+    expect(nombreReservado(nombre)).toBe(true);
   });
 
-  // Firebase no cuenta el guion como signo: una clave con guion y sin otro
-  // signo crearía una cuenta que después no podría entrar.
-  it("nunca lleva guion", () => {
-    for (let i = 0; i < 200; i += 1) {
-      expect(generarClave()).not.toContain("-");
-    }
+  it("deja usar un nombre corriente", () => {
+    expect(nombreReservado("Laura Martínez")).toBe(false);
   });
 });

@@ -23,13 +23,10 @@ const nube = vi.hoisted(() => ({
   contarCuentas: vi.fn(() => Promise.resolve(0)),
 }));
 
-// LLAVE_AVISOS la lee el botón de avisos para decidir si mostrarse (en la
-// demo va vacía: no hay servidor que los mande).
 vi.mock("../../Components/Firebase/Firebase", () => ({
   db: {},
   auth: {},
   storage: {},
-  LLAVE_AVISOS: "",
 }));
 vi.mock("firebase/firestore", () => ({
   collection: (_db, nombre) => nombre,

@@ -124,7 +124,6 @@ Reducers probados como funciones puras (`reducer(estado, acción)`):
 - [x] userSlice.js — merge de datos y limpieza (login/logout)
 - [x] presenciaSlice.js — mapa de usuarios en línea
 - [x] installAppSlice.js — mostrar/ocultar aviso de instalación
-- [x] passwordSlice.js — alternar visibilidad de la contraseña
 
 ### ✅ Hooks — src/Hooks/, src/Theme/, src/Context/ — con `renderHook`
 - [x] useSnackbar.js — abrir/cerrar avisos, severidad por defecto
@@ -210,37 +209,30 @@ escribió y **qué** se escribió.
       hasta cubrir el total
 - [x] Un equipo con devolución registrada no se puede quitar; uno sin historia sí
 
-### ✅ Login — 9 pruebas · `Login.test.jsx`
-- [x] Al entrar bien pasa correo y contraseña tal cual y lleva al panel
-- [x] Cierra el cartel si lo abrieron desde uno
-- [x] Traduce cada código de Firebase a su frase en castellano (4 casos)
-- [x] Si no entra, se queda donde está
-- [x] El ojo muestra y vuelve a ocultar la contraseña
+### ✅ Login — 3 pruebas · `Login.test.jsx`
+- [x] No pide correo ni contraseña; entra como visitante y lleva al panel; si
+      falla, lo dice y se queda donde está
 
-### ✅ Usuarios — 43 pruebas · `src/Components/Usuarios/*.test.*` y `VistaUsuarios.test.jsx`
+### ✅ Usuarios · `src/Components/Usuarios/*.test.*` y `VistaUsuarios.test.jsx`
 Desde el 2026-10-28 crear, ver, editar y eliminar usuarios es una sola
 pantalla; reemplaza a `Register` (7) y a `ListaUsuarios` (3), que se borraron
 con sus pruebas.
-- [x] `usuarios` (12): los cuatro roles son los del mapa de permisos; iniciales;
+- [x] `usuarios`: los cuatro roles son los del mapa de permisos; iniciales;
       "hace cuánto" (minutos, horas, ayer, días) y desconectada/o según el
-      género; el buscador encuentra sin tildes por nombre, correo o rol; la
-      contraseña generada **siempre** cumple los requisitos y nunca lleva guion
+      género; el buscador encuentra sin tildes por nombre, correo o rol
 - [x] `MenuDelRol` (7): qué botones ve cada rol (ocho desde el 29/10: el
       catálogo es uno solo, EQUIPOS); al cambiarlo, qué GANA y qué PIERDE; en
       el celular sin etiquetas
-- [x] `CrearUsuario` (8): no crea sin nombre, con correo incompleto, sin rol ni
-      con contraseña débil; manda datos y rol **sin permisos** (los calcula el
-      servidor); si el servidor rechaza, deja lo escrito; GENERAR pone una que
-      cumple y la deja a la vista; los requisitos se marcan al escribir
+- [x] `CrearUsuario`: no crea sin nombre, con correo incompleto ni sin rol; manda
+      datos y rol **sin permisos** (salen del rol); si se rechaza, deja lo escrito
 - [x] `EditarUsuario` (7): cuenta un recuadro por datos y otro por rol; sin
       cambios no llama al servidor; guarda nombre, género y rol de esa persona;
       sin nombre no guarda; Deshacer vuelve a lo guardado
 - [x] `EliminarUsuarioDialogo` (4): se activa con el **correo**, no con el
       nombre; borra por el correo; si es uno mismo cierra la sesión; el aviso de
       las cotizaciones solo a quien factura
-- [x] `VistaUsuarios` (7): el personal se lee una vez; ficha, editor, preguntar
-      antes de dejar cambios, NUEVO USUARIO, y la papelera de un aparato cierra
-      solo esa sesión; entre 1010 y 1500px, las caras de la franja abren a otra
+- [x] `VistaUsuarios`: el personal se lee una vez; ficha, editor, preguntar
+      antes de dejar cambios, NUEVO USUARIO; entre 1010 y 1500px, las caras de la franja abren a otra
       persona y su flecha saca la lista completa
 
 ### ✅ Equipos y la tienda — 39 pruebas (29/10)

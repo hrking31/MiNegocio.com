@@ -36,6 +36,16 @@ describe("Login de la demo", () => {
     expect(await screen.findByText("Panel de administración")).toBeInTheDocument();
   });
 
+  it("manda el apodo que la persona escriba", async () => {
+    const entrar = vi.fn(() => Promise.resolve());
+    const { usuario } = abrir(entrar);
+
+    await usuario.type(screen.getByLabelText(/Cómo te llamas/), "Laura");
+    await tocar(usuario);
+
+    expect(entrar).toHaveBeenCalledWith("Laura");
+  });
+
   it("si falla, lo dice y se queda donde está", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { usuario } = abrir(vi.fn(() => Promise.reject(new Error("x"))));

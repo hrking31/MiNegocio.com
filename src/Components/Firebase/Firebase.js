@@ -55,21 +55,3 @@ export const auth = getAuth(app);
 export const db = getFirestore(app);
 export const database = getDatabase(app);
 export const functions = getFunctions(app);
-
-// La app de Firebase, para quien necesite armar un servicio bajo demanda. Lo
-// usa Utils/avisos.js con la mensajería: ese servicio NO se puede crear acá
-// arriba porque revienta en los navegadores que no soportan notificaciones
-// (Safari sin instalar la app, por ejemplo), y este archivo lo carga TODA la
-// app, incluida la tienda pública.
-export { app };
-
-// La llave pública de las notificaciones (par de claves VAPID, generado en
-// Consola de Firebase → Configuración del proyecto → Cloud Messaging →
-// Certificados push web). Es pública por diseño, igual que la de reCAPTCHA:
-// identifica al remitente ante el navegador, no autoriza a enviar nada. Quien
-// envía es el servidor, con sus credenciales de administrador.
-//
-// En la demo va VACÍA a propósito: los avisos los manda una Cloud Function y
-// la demo corre en el plan gratuito, sin funciones. Vacía, el botón "Activar
-// avisos" no se muestra (ver avisosSoportados en Utils/avisos.js).
-export const LLAVE_AVISOS = "";

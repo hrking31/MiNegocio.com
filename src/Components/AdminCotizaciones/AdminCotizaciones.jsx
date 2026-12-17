@@ -651,7 +651,7 @@ export default function KioskAdminCotizaciones() {
           } else if (quotation.status === "pendiente") {
             tituloAbrir = "Crear cotización";
           } else if (quotation.status === "enProceso") {
-            const laTengoYo = quotation.atendidoPor === name;
+            const laTengoYo = quotation.atendidoPorUid === uid;
             const asesorEstaConectado =
               usuariosConectados[quotation.atendidoPorUid]?.online === true;
 

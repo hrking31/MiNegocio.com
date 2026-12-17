@@ -47,8 +47,8 @@ import {
   formatearDias as enDias,
 } from "../../Utils/formato";
 
-// El nombre y el ícono de cada estado de factura. Los estados en sí, y el
-// orden en que van, viven en facturaCuentas.js (ESTADOS_FACTURA_EN_ORDEN).
+// El nombre y el ícono de cada estado de factura. Los estados en sí los
+// resuelve facturaCuentas.js.
 export const ESTADO_FACTURA_INFO = {
   pendiente: { label: "Pendiente", Icono: HourglassTopIcon },
   activa: { label: "Activa", Icono: AgricultureIcon },
@@ -57,9 +57,8 @@ export const ESTADO_FACTURA_INFO = {
   finalizada: { label: "Finalizada", Icono: CheckCircleIcon },
 };
 
-// El nombre de cada estado de EQUIPO. Los estados y su orden viven en
-// facturaCuentas.js (ESTADOS_EQUIPO_EN_ORDEN); el color, en el tema
-// (custom.estadoEquipo).
+// El nombre de cada estado de EQUIPO. Los estados los resuelve
+// facturaCuentas.js; el color, el tema (custom.estadoEquipo).
 //
 // Sin ícono, a diferencia de los de factura: van en la lista de equipos de la
 // ficha, uno por renglón, y ahí el color del borde ya distingue. Un ícono por

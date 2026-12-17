@@ -1,12 +1,11 @@
 // EL REGISTRO DE CAMBIOS DE UNA FACTURA, puesto en palabras.
 //
-// El servidor anota cada cambio con la factura entera de antes y de después
-// (ver anotarCambioDeFactura en functions/index.js). Eso sirve de prueba, pero
-// no se puede leer: acá se comparan las dos y se dice QUÉ cambió, en
+// Cada cambio queda anotado con la factura entera de antes y de después. Eso
+// sirve de prueba, pero no se puede leer: acá se comparan las dos y se dice QUÉ cambió, en
 // renglones. Lo que no sabe describir lo dice igual, sin detalle, antes que
 // callarlo.
 //
-// Y separa las dos clases de cambio. El servidor anota TODO —la base no
+// Y separa las dos clases de cambio. Se anota TODO —la base no
 // distingue una corrección de un abono—, pero la pantalla muestra solo las
 // CORRECCIONES: el dueño pidió el 2026-10-15 saber quién corrigió qué y
 // cuándo, no ver el trabajo de todos los días.

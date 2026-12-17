@@ -118,7 +118,7 @@ export default function ModalDemo({ open, onClose }) {
           Ver la tienda
         </Button>
         <Button
-          onClick={() => navigate("/acceso")}
+          onClick={() => navigate("/acceso", { state: { desdeDemo: true } })}
           variant="contained"
           sx={{ width: { xs: "100%", sm: "auto" } }}
         >

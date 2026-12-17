@@ -1,20 +1,13 @@
 import { useState } from "react";
 import PropTypes from "prop-types";
-import { Box, Button, IconButton, InputAdornment, Stack, TextField, Tooltip, Typography, useTheme } from "@mui/material";
+import { Box, Stack, TextField, Typography, useTheme } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import PersonIcon from "@mui/icons-material/Person";
 import VerifiedUserIcon from "@mui/icons-material/VerifiedUser";
-import KeyIcon from "@mui/icons-material/Key";
-import VisibilityIcon from "@mui/icons-material/Visibility";
 import DashboardIcon from "@mui/icons-material/Dashboard";
-import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
-import AutoFixHighIcon from "@mui/icons-material/AutoFixHigh";
-import CheckCircleIcon from "@mui/icons-material/CheckCircle";
-import RadioButtonUncheckedIcon from "@mui/icons-material/RadioButtonUnchecked";
 import { httpsCallable } from "firebase/functions";
 import { functions } from "../Firebase/Firebase";
 import { usePantallaCompacta } from "../../Utils/pantalla";
-import { REQUISITOS_CLAVE, faltanEnLaClave } from "../../Utils/requisitosClave";
 import LoadingLogo from "../LoadingLogo/LoadingLogo";
 import Seccion from "../FormularioEquipo/Seccion";
 import AvatarUsuario from "./AvatarUsuario";
@@ -22,19 +15,16 @@ import ElegirGenero from "./ElegirGenero";
 import ElegirRol from "./ElegirRol";
 import MenuDelRol from "./MenuDelRol";
 import { coloresDeUsuarios } from "./piezasUsuarios";
-import { generarClave, nombreDelRol, permisosDelRol } from "./usuarios";
+import { AVISO_NOMBRE_RESERVADO, nombreDelRol, nombreReservado, permisosDelRol } from "./usuarios";
 import BOTONES_MENU from "../RolesPermisos/botonesMenu";
 
-const VACIO = { name: "", email: "", password: "", genero: "", role: "" };
+const VACIO = { name: "", email: "", genero: "", role: "" };
 
 const esCorreo = (correo) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo);
 
 // CREAR UNA PERSONA (2026-10-28), en la pantalla de Usuarios, como Crear
 // equipo: recuadros de color y, al lado, cómo va a quedar.
-// - DATOS: nombre, correo (con el que entra) y género;
-// - CONTRASEÑA: los requisitos se van marcando mientras se escribe, con una
-//   barra que se llena; GENERAR pone una que los cumple todos y la deja
-//   a la vista para dictársela;
+// - DATOS: nombre, correo y género;
 // - ROL: las cuatro tarjetas;
 // - MENÚ: su saludo y los botones de su menú, como lo verá al entrar.
 //
@@ -45,40 +35,29 @@ export default function CrearUsuario({ idFormulario, anchoCompleto = false, onTe
   const colores = coloresDeUsuarios(theme);
   const esCelular = usePantallaCompacta();
   const [form, setForm] = useState(VACIO);
-  const [verClave, setVerClave] = useState(false);
   const [creando, setCreando] = useState(false);
 
   const poner = (campo) => (valor) => setForm((f) => ({ ...f, [campo]: valor }));
-  const cumplidos = REQUISITOS_CLAVE.map(({ cumple }) => cumple(form.password));
-  const cuantosCumple = cumplidos.filter(Boolean).length;
-  const colorBarra =
-    cuantosCumple <= 2
-      ? theme.palette.error.main
-      : cuantosCumple < REQUISITOS_CLAVE.length
-        ? theme.palette.warning.main
-        : theme.palette.success.main;
   const botonesDelRol = BOTONES_MENU.filter((b) => permisosDelRol(form.role).includes(b.permiso)).length;
 
   const crear = async (event) => {
     event.preventDefault();
     const avisar = (mensaje) => onTerminar({ mensaje, severidad: "error" });
     if (!form.name.trim()) return avisar("Escribe el nombre.");
+    if (nombreReservado(form.name)) return avisar(AVISO_NOMBRE_RESERVADO);
     if (!esCorreo(form.email.trim())) return avisar("El correo no tiene un formato válido.");
-    const faltan = faltanEnLaClave(form.password);
-    if (faltan.length > 0) return avisar(`A la contraseña le falta: ${faltan.join(", ")}.`);
     if (!form.role) return avisar("Elige un rol.");
 
     setCreando(true);
     try {
       const { data } = await httpsCallable(functions, "createUser")({
         email: form.email.trim(),
-        password: form.password,
         name: form.name.trim(),
         genero: form.genero,
         // Los permisos no viajan: el servidor los calcula a partir del rol.
         role: form.role,
       });
-      onTerminar({ mensaje: `${form.name.trim()} ya puede entrar.`, severidad: "success", uid: data?.uid });
+      onTerminar({ mensaje: `${form.name.trim()} quedó creado.`, severidad: "success", uid: data?.uid });
     } catch (error) {
       console.error(error);
       onTerminar({ mensaje: error.message || "No se pudo crear la cuenta.", severidad: "error" });
@@ -113,92 +92,6 @@ export default function CrearUsuario({ idFormulario, anchoCompleto = false, onTe
           fullWidth
         />
         <ElegirGenero valor={form.genero} onChange={poner("genero")} />
-      </Stack>
-    </Seccion>
-  );
-
-  const clave = (
-    <Seccion titulo="CONTRASEÑA" icono={<KeyIcon />} color={colores.clave}>
-      <Stack spacing={1.5} sx={repartir}>
-        <Stack direction="row" spacing={1} alignItems="center">
-          <TextField
-            name="password"
-            label="Contraseña"
-            type={verClave ? "text" : "password"}
-            autoComplete="new-password"
-            value={form.password}
-            onChange={(e) => poner("password")(e.target.value)}
-            fullWidth
-            InputProps={{
-              endAdornment: (
-                <InputAdornment position="end">
-                  <IconButton
-                    onClick={() => setVerClave((v) => !v)}
-                    aria-label={verClave ? "Ocultar la contraseña" : "Ver la contraseña"}
-                    edge="end"
-                    sx={{ color: "custom.accent" }}
-                  >
-                    {verClave ? <VisibilityOffIcon /> : <VisibilityIcon />}
-                  </IconButton>
-                </InputAdornment>
-              ),
-            }}
-          />
-          <Tooltip title="Genera una contraseña segura que cumple todos los requisitos">
-            <Button
-              variant="outlined"
-              startIcon={<AutoFixHighIcon />}
-              onClick={() => {
-                poner("password")(generarClave());
-                setVerClave(true);
-              }}
-              sx={{ flexShrink: 0, whiteSpace: "nowrap" }}
-            >
-              GENERAR
-            </Button>
-          </Tooltip>
-        </Stack>
-        <Box sx={{ display: "grid", gridTemplateColumns: `repeat(${REQUISITOS_CLAVE.length}, 1fr)`, gap: 0.5 }}>
-          {REQUISITOS_CLAVE.map(({ texto }, i) => (
-            <Box
-              key={texto}
-              sx={{ height: 6, borderRadius: 3, bgcolor: i < cuantosCumple ? colorBarra : "action.hover" }}
-            />
-          ))}
-        </Box>
-        <Box
-          component="ul"
-          sx={{
-            listStyle: "none",
-            m: 0,
-            p: 0,
-            display: "grid",
-            gridTemplateColumns: esCelular ? "1fr 1fr" : "1fr",
-            gap: anchoCompleto ? 1.5 : 0.75,
-          }}
-        >
-          {REQUISITOS_CLAVE.map(({ texto }, i) => (
-            <Box
-              component="li"
-              key={texto}
-              sx={{
-                display: "flex",
-                alignItems: "center",
-                gap: 1,
-                fontSize: "0.85rem",
-                fontWeight: cumplidos[i] ? 700 : 500,
-                color: cumplidos[i] ? "success.dark" : "text.secondary",
-              }}
-            >
-              {cumplidos[i] ? (
-                <CheckCircleIcon sx={{ fontSize: 18 }} />
-              ) : (
-                <RadioButtonUncheckedIcon sx={{ fontSize: 18 }} />
-              )}
-              {texto}
-            </Box>
-          ))}
-        </Box>
       </Stack>
     </Seccion>
   );
@@ -254,15 +147,11 @@ export default function CrearUsuario({ idFormulario, anchoCompleto = false, onTe
       onReset={(e) => {
         e.preventDefault();
         setForm(VACIO);
-        setVerClave(false);
       }}
       style={anchoCompleto ? { minHeight: "100%", display: "flex" } : undefined}
     >
       {anchoCompleto ? (
-        // Dos columnas al alto de la pantalla, en una grilla de dos por dos
-        // para que los de arriba (DATOS, ROL) midan lo mismo y los de abajo
-        // (CONTRASEÑA, MENÚ) también, hasta el pie (pedido del dueño,
-        // 2026-10-28).
+        // DATOS y ROL arriba, del mismo alto; el MENÚ abajo, a lo ancho.
         <Box
           sx={{
             flex: 1,
@@ -275,13 +164,11 @@ export default function CrearUsuario({ idFormulario, anchoCompleto = false, onTe
         >
           {datos}
           {rol}
-          {clave}
-          {muestra}
+          <Box sx={{ gridColumn: "1 / -1", display: "grid" }}>{muestra}</Box>
         </Box>
       ) : (
         <Stack spacing={2} sx={{ pt: 1, pb: 2, flex: 1 }}>
           {datos}
-          {clave}
           {rol}
           {muestra}
         </Stack>

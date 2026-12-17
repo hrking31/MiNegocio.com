@@ -14,7 +14,6 @@ import {
 } from "@mui/material";
 import { useNavigate, useParams } from "react-router-dom";
 import { useSelector } from "react-redux";
-import { httpsCallable } from "firebase/functions";
 import GroupIcon from "@mui/icons-material/Group";
 import EditIcon from "@mui/icons-material/Edit";
 import SaveIcon from "@mui/icons-material/Save";
@@ -23,7 +22,6 @@ import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import DashboardIcon from "@mui/icons-material/Dashboard";
 import PersonAddAlt1Icon from "@mui/icons-material/PersonAddAlt1";
 import TouchAppIcon from "@mui/icons-material/TouchApp";
-import { functions } from "../../Components/Firebase/Firebase";
 import HeaderUsuarioConModal from "../../Components/HeaderUsuario/HeaderUsuario";
 import PanelDocumentos from "../../Components/PanelLista/PanelDocumentos";
 import FranjaLista from "../../Components/PanelLista/FranjaLista";
@@ -38,7 +36,8 @@ import EliminarUsuarioDialogo from "../../Components/Usuarios/EliminarUsuarioDia
 import AvatarUsuario from "../../Components/Usuarios/AvatarUsuario";
 import useUsuarios from "../../Components/Usuarios/useUsuarios";
 import { UID_DUENO } from "../../demo/dueno";
-import { estadoConexion, filtrarUsuarios } from "../../Components/Usuarios/usuarios";
+import { useAuth } from "../../Context/useAuth";
+import { CORREO_DUENO, CORREO_VISITANTE, estadoConexion, filtrarUsuarios, visitantesConectados } from "../../Components/Usuarios/usuarios";
 import useSnackbar from "../../Hooks/useSnackbar";
 import { usePantallaCompacta, usePantallaBaja, ALINEAR_CON_EL_BORDE } from "../../Utils/pantalla";
 
@@ -97,18 +96,41 @@ export default function VistaUsuarios() {
   const dePie = useMediaQuery("(orientation: portrait)");
   const fichaEnDosPisos =
     useMediaQuery("(min-width:960px) and (max-width:1032px)") && !isFullScreen && dePie;
-  // Con la pantalla baja (un iPad mini acostado, un portátil de 768), ROL y
-  // SESIONES lado a lado: uno debajo del otro no cabían (pedido del dueño,
-  // 2026-10-30).
+  // Con la pantalla baja (un iPad mini acostado, un portátil de 768) el menú
+  // del rol se achica.
   const pantallaBaja = useMediaQuery("(max-height:800px)");
   const [verLista, setVerLista] = useState(false);
 
   const { usuarios, cargando, error, recargar } = useUsuarios();
-  const usuario = id ? usuarios.find((u) => u.id === id) || null : null;
+  // El personal y, además, quien esté visitando la demo en este momento.
+  const { cambiarMiPerfil } = useAuth();
+  const visitas = visitantesConectados(presencia, usuarios).map((v) =>
+    v.id === miUid ? { ...v, name, genero, role, email: CORREO_VISITANTE } : v,
+  );
+  // La ficha del dueño no guarda correo: se muestra uno de muestra.
+  const fichas = usuarios.map((u) => (u.id === UID_DUENO ? { ...u, email: CORREO_DUENO } : u));
+  const personas = [...fichas, ...visitas];
+  const usuario = id ? personas.find((u) => u.id === id) || null : null;
   const esperando = cargando && usuarios.length === 0;
-  // La ficha del dueño es solo para mirar: nadie la edita ni la elimina aquí.
-  const soloVista = usuario?.id === UID_DUENO;
-  const editar = segundo === "editar" && usuario !== null && !soloVista;
+  // Todas las fichas tienen los mismos botones; lo que cambia es cuáles están
+  // activos. La del dueño no se toca. A un usuario de muestra solo lo elimina
+  // quien lo creó (o el dueño); a un visitante, nadie.
+  const esFichaDueno = usuario?.id === UID_DUENO;
+  const propio = Boolean(usuario?.visitante) && usuario.id === miUid;
+  const otroVisitante = Boolean(usuario?.visitante) && !propio;
+  const puedeEliminar =
+    Boolean(usuario) &&
+    !esFichaDueno &&
+    !usuario.visitante &&
+    (miUid === UID_DUENO || usuario.creadoPor === miUid);
+  const nota = esFichaDueno
+    ? "Ficha del dueño: los botones están apagados. ¡Anímate a crear tu propio usuario!"
+    : propio
+      ? "Eres tú: cambia tu rol para probar la app."
+      : usuario && !otroVisitante && !puedeEliminar
+        ? "Solo lo puede eliminar quien lo creó."
+        : undefined;
+  const editar = segundo === "editar" && usuario !== null && !esFichaDueno && !otroVisitante;
   const conFranja = conCajon && (creando || usuario !== null);
   const ancho = vistaAncha || conFranja;
   // Mientras se vuelve a leer (recién creada) todavía no aparece: no avisar.
@@ -161,47 +183,12 @@ export default function VistaUsuarios() {
   };
   const abrirEditor = () => navigate(rutaEditar(usuario.id));
 
-  // Las sesiones: las hace el servidor y después se vuelve a leer la lista.
-  const llamar = async (funcion, datos, listo, fallo) => {
-    try {
-      await httpsCallable(functions, funcion)(datos);
-      showSnackbar(listo, "success");
-      recargar();
-    } catch (errorSesion) {
-      console.error(errorSesion);
-      showSnackbar(fallo, "error");
-    }
-  };
   const nombre = usuario?.name || usuario?.email || "";
-  const sesiones = usuario && {
-    onCerrarSesionAparato: (aparato) =>
-      llamar(
-        "cerrarSesionAparato",
-        { uid: usuario.id, aparatoId: aparato.id },
-        `Listo: se cerró la sesión de ${nombre} en ${aparato.descripcion}.`,
-        "No se pudo cerrar la sesión. Inténtelo de nuevo.",
-      ),
-    onCerrarSesiones: () =>
-      llamar(
-        "cerrarSesiones",
-        { uid: usuario.id },
-        `Listo: se cerraron las sesiones de ${nombre}.`,
-        "No se pudieron cerrar las sesiones. Inténtelo de nuevo.",
-      ),
-    onQuitarDosPasos: () =>
-      llamar(
-        "quitarDosPasos",
-        { uid: usuario.id },
-        `Listo: ${nombre} tendrá que activar los dos pasos de nuevo.`,
-        "No se pudieron quitar los dos pasos. Inténtelo de nuevo.",
-      ),
-  };
-
   const descripcion = creando
     ? "Nuevo usuario"
     : editar
       ? cambios > 0
-        ? `${nombre} · ${cambios} ${cambios === 1 ? "recuadro" : "recuadros"} con cambios sin guardar`
+        ? `${nombre} · ${cambios} ${cambios === 1 ? "cambio" : "cambios"}`
         : `Editando a ${nombre}`
       : usuario
         ? nombre
@@ -226,7 +213,7 @@ export default function VistaUsuarios() {
   // `enCajon`: la lista que sale de la franja; elegir la guarda.
   const lista = (enPanel, enCajon = false) => (
     <ListaUsuarios
-      usuarios={usuarios}
+      usuarios={personas}
       presencia={presencia}
       miUid={miUid}
       idElegido={usuario?.id}
@@ -270,6 +257,16 @@ export default function VistaUsuarios() {
     }
   };
 
+  // Con otro rol ya no se entra a Usuarios: se vuelve al menú, que muestra lo
+  // que ese rol puede hacer.
+  const guardarMiPerfil = (datos) => {
+    if (datos.role !== "administrador") navigate("/adminforms");
+    cambiarMiPerfil(datos);
+  };
+  const noGuardar = () => {
+    throw new Error("De muestra: en la demo no se cambia la sesión de otro visitante.");
+  };
+
   // Lo de la derecha (o todo, más angosto): crear, el editor o la ficha.
   let detalle = null;
   if (creando) {
@@ -290,6 +287,7 @@ export default function VistaUsuarios() {
         anchoCompleto={ancho}
         onCambios={setCambios}
         onTerminar={terminarFormulario}
+        onGuardar={propio ? guardarMiPerfil : otroVisitante ? noGuardar : undefined}
       />
     );
   } else if (usuario) {
@@ -297,16 +295,16 @@ export default function VistaUsuarios() {
       <FichaUsuario
         usuario={usuario}
         conexion={estadoConexion(presencia[usuario.id], usuario.genero)}
-        esTu={usuario.id === miUid}
         onEditar={abrirEditor}
         onEliminar={() => setVerEliminar(true)}
-        {...sesiones}
         // En el celular, EDITAR y ELIMINAR van en el pie.
         conBotones={!isFullScreen}
         llenarAlto={!isFullScreen}
         enDosPisos={fichaEnDosPisos}
-        rolYSesionesAlLado={pantallaBaja && !isFullScreen}
-        soloVista={soloVista}
+        menuCompacto={pantallaBaja && !isFullScreen}
+        nota={nota}
+        sinEditar={esFichaDueno || otroVisitante}
+        sinEliminar={!puedeEliminar}
       />
     );
   }
@@ -321,7 +319,7 @@ export default function VistaUsuarios() {
         <FranjaLista
           icono={<GroupIcon />}
           redondas
-          items={filtrarUsuarios(usuarios, "").map((otro) => ({
+          items={filtrarUsuarios(personas, "").map((otro) => ({
             id: otro.id,
             nombre: otro.name || otro.email || "Sin nombre",
             vista: (
@@ -337,7 +335,7 @@ export default function VistaUsuarios() {
           onElegir={elegir}
           onAbrir={() => setVerLista(true)}
         />
-        {/* La ficha ancha no se desplaza (solo su lista de sesiones). */}
+        {/* La ficha ancha no se desplaza. */}
         <Box sx={{ flex: 1, minWidth: 0, minHeight: 0, overflowY: usuario && !editar ? "hidden" : "auto" }}>
           {detalle}
         </Box>
@@ -349,8 +347,7 @@ export default function VistaUsuarios() {
         <Box sx={{ width: 420, flexShrink: 0, minHeight: 0 }}>
           <PanelDocumentos>{lista(true)}</PanelDocumentos>
         </Box>
-        {/* La ficha ancha no se desplaza (solo su lista de sesiones); en
-            una columna, sí. */}
+        {/* La ficha ancha no se desplaza; en una columna, sí. */}
         <Box
           sx={{
             flex: 1,
@@ -441,9 +438,11 @@ export default function VistaUsuarios() {
           </IconButton>
         </Tooltip>
         <Tooltip title="Eliminar usuario">
-          <IconButton onClick={() => setVerEliminar(true)} color="error" aria-label="Eliminar usuario">
-            <DeleteOutlineIcon />
-          </IconButton>
+          <span>
+            <IconButton onClick={() => setVerEliminar(true)} color="error" aria-label="Eliminar usuario" disabled={!puedeEliminar}>
+              <DeleteOutlineIcon />
+            </IconButton>
+          </span>
         </Tooltip>
       </>
     );
@@ -457,9 +456,11 @@ export default function VistaUsuarios() {
   const botonPie = { p: 1.25 };
   const iconoPie = (titulo, Icono, color, props) => (
     <Tooltip title={titulo}>
-      <IconButton aria-label={titulo} sx={{ ...botonPie, color }} {...props}>
-        <Icono />
-      </IconButton>
+      <span>
+        <IconButton aria-label={titulo} sx={{ ...botonPie, color }} {...props}>
+          <Icono />
+        </IconButton>
+      </span>
     </Tooltip>
   );
 
@@ -481,8 +482,8 @@ export default function VistaUsuarios() {
           {iconoPie("Deshacer los cambios", RestartAltIcon, "warning.main", { type: "reset", form: ID_FORMULARIO })}
         </>
       )}
-      {usuario && !editar && !soloVista && iconoPie("Editar usuario", EditIcon, "custom.accent", { onClick: abrirEditor })}
-      {usuario && !soloVista && iconoPie("Eliminar usuario", DeleteOutlineIcon, "error.main", { onClick: () => setVerEliminar(true) })}
+      {usuario && !editar && iconoPie("Editar usuario", EditIcon, "custom.accent", { onClick: abrirEditor, disabled: esFichaDueno || otroVisitante })}
+      {usuario && iconoPie("Eliminar usuario", DeleteOutlineIcon, "error.main", { onClick: () => setVerEliminar(true), disabled: !puedeEliminar })}
       {iconoPie("Ir al menú", DashboardIcon, "custom.accent", { onClick: () => irA("/adminforms") })}
     </>
   );

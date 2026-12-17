@@ -58,29 +58,28 @@ service cloud.firestore {
     }
 
     // Usuarios: un visitante solo crea, cambia y borra fichas DE MUESTRA
-    // (demo: true). Las fichas de cuentas reales no se pueden tocar.
+    // (demo: true), y solo borra las que creó él. Las fichas de cuentas reales no
+    // se pueden tocar.
     match /users/{userId} {
       allow read: if sesion();
       // La ficha del dueño no es de muestra (nadie más la cambia ni la borra):
       // solo su cuenta la crea, y sin correo.
       allow create: if sesion()
         && ((userId != "rPay2dLWNRVbhJZhdEqeyEBJZml1"
-              && request.resource.data.get("demo", false) == true)
+              && request.resource.data.get("demo", false) == true
+              && request.resource.data.get("creadoPor", "") == request.auth.uid)
           || (esDueno() && userId == request.auth.uid
               && request.resource.data.keys().hasOnly(
                   ["name", "genero", "role", "permisos", "photoURL", "createdAt"])));
       allow update: if sesion()
         && ((resource.data.get("demo", false) == true
-              && request.resource.data.get("demo", false) == true)
+              && request.resource.data.get("demo", false) == true
+              && request.resource.data.get("creadoPor", "") == resource.data.get("creadoPor", ""))
           || (request.auth.uid == userId
               && request.resource.data.diff(resource.data).affectedKeys()
-                  .hasOnly(["photoURL", "avisosTokens"])));
-      allow delete: if sesion() && resource.data.get("demo", false) == true;
-
-      match /aparatos/{aparatoId} {
-        allow read: if sesion();
-        allow write: if sesion() && request.auth.uid == userId;
-      }
+                  .hasOnly(["photoURL"])));
+      allow delete: if sesion() && resource.data.get("demo", false) == true
+        && (esDueno() || resource.data.get("creadoPor", "") == request.auth.uid);
     }
 
     match /clientes/{clienteId} {

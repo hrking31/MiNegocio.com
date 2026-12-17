@@ -14,6 +14,7 @@ import ElegirGenero from "./ElegirGenero";
 import ElegirRol from "./ElegirRol";
 import MenuDelRol from "./MenuDelRol";
 import { coloresDeUsuarios } from "./piezasUsuarios";
+import { AVISO_NOMBRE_RESERVADO, nombreReservado } from "./usuarios";
 
 const desdeUsuario = (usuario) => ({
   name: usuario.name || "",
@@ -35,7 +36,7 @@ const desdeUsuario = (usuario) => ({
 // también en el carné de la sesión, que solo él imprime, y los permisos los
 // calcula él a partir del rol. Guardar y Deshacer viven afuera (encabezado o
 // pie) y llegan por `idFormulario`.
-export default function EditarUsuario({ usuario, idFormulario, anchoCompleto = false, onCambios, onTerminar }) {
+export default function EditarUsuario({ usuario, idFormulario, anchoCompleto = false, onCambios, onTerminar, onGuardar }) {
   const theme = useTheme();
   const colores = coloresDeUsuarios(theme);
   const esCelular = usePantallaCompacta();
@@ -64,6 +65,10 @@ export default function EditarUsuario({ usuario, idFormulario, anchoCompleto = f
       onTerminar({ mensaje: "El nombre no puede estar vacío.", severidad: "error" });
       return;
     }
+    if (nombreReservado(form.name)) {
+      onTerminar({ mensaje: AVISO_NOMBRE_RESERVADO, severidad: "error" });
+      return;
+    }
     if (!form.role) {
       onTerminar({ mensaje: "Elige un rol.", severidad: "error" });
       return;
@@ -74,12 +79,10 @@ export default function EditarUsuario({ usuario, idFormulario, anchoCompleto = f
     }
     setGuardando(true);
     try {
-      await httpsCallable(functions, "actualizarUsuario")({
-        uid: usuario.id,
-        name: form.name.trim(),
-        genero: form.genero,
-        role: form.role,
-      });
+      const datos = { uid: usuario.id, name: form.name.trim(), genero: form.genero, role: form.role };
+      // Un visitante no tiene ficha: guarda lo suyo en su propia sesión.
+      if (onGuardar) onGuardar(datos);
+      else await httpsCallable(functions, "actualizarUsuario")(datos);
       onTerminar({ mensaje: `${form.name.trim()} quedó guardado.`, severidad: "success", guardado: true });
     } catch (error) {
       console.error(error);
@@ -127,7 +130,7 @@ export default function EditarUsuario({ usuario, idFormulario, anchoCompleto = f
         <ElegirGenero valor={form.genero} onChange={(genero) => setForm((f) => ({ ...f, genero }))} />
       </Box>
       <Typography variant="caption" color="text.secondary" sx={{ mt: anchoCompleto ? 0.5 : 1 }}>
-        El correo no se cambia: es su usuario para entrar.
+        El correo no se cambia.
       </Typography>
     </Seccion>
   );
@@ -200,4 +203,6 @@ EditarUsuario.propTypes = {
   // ({ mensaje, severidad, guardado }): la vista avisa y, si se guardó,
   // vuelve a leer la lista.
   onTerminar: PropTypes.func.isRequired,
+  // Si se pasa, reemplaza el guardado en la base.
+  onGuardar: PropTypes.func,
 };

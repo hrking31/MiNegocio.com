@@ -62,6 +62,66 @@ export const estadoConexion = (presencia, genero) => {
   return { enLinea: false, corto: hace, largo: `${desconectado} · ${hace}` };
 };
 
+// Los visitantes entran sin registro: se distinguen por el comienzo de su sesión.
+export const nombreVisitante = (uid) => `Visitante ${uid.slice(0, 4).toUpperCase()}`;
+
+// El apodo que la persona escribe en el carné (opcional). Queda en su navegador
+// y viaja con la presencia, para que los demás lo vean.
+export const MAXIMO_APODO = 20;
+const CLAVE_APODO = "apodoVisitante";
+
+// Nadie puede hacerse pasar por el dueño.
+export const AVISO_NOMBRE_RESERVADO = "Ese nombre está reservado. Elige otro.";
+export const nombreReservado = (nombre = "") =>
+  /dueno|propietario/.test(sinTildes(nombre).toLowerCase().replace(/[^a-z]/g, ""));
+
+export const leerApodo = () => localStorage.getItem(CLAVE_APODO) || "";
+
+export const guardarApodo = (apodo = "") => {
+  const limpio = apodo.trim().slice(0, MAXIMO_APODO);
+  if (limpio && !nombreReservado(limpio)) localStorage.setItem(CLAVE_APODO, limpio);
+  else localStorage.removeItem(CLAVE_APODO);
+};
+
+// El rol y el género que el visitante elige para probar la app. Empieza como
+// administrador; queda en su navegador hasta que cierra sesión.
+const CLAVE_PERFIL = "perfilVisitante";
+
+export const leerPerfilVisitante = () => {
+  let guardado = {};
+  try {
+    guardado = JSON.parse(localStorage.getItem(CLAVE_PERFIL)) || {};
+  } catch {
+    // Un valor dañado se ignora.
+  }
+  const role = Object.hasOwn(RolesPermisos, guardado.role) ? guardado.role : "administrador";
+  return { genero: guardado.genero || "", role };
+};
+
+export const guardarPerfilVisitante = (perfil) => {
+  if (perfil) localStorage.setItem(CLAVE_PERFIL, JSON.stringify(perfil));
+  else localStorage.removeItem(CLAVE_PERFIL);
+};
+
+// Los correos que se muestran son de muestra: no hay ninguno real.
+export const CORREO_VISITANTE = "visitante@demo.com";
+export const CORREO_DUENO = "propietario@demo.com";
+
+// Una tarjeta por cada visitante conectado ahora. No tienen ficha en la base:
+// se arman con la presencia, y desaparecen al desconectarse.
+export const visitantesConectados = (presencia, fichas) => {
+  const conFicha = new Set(fichas.map((ficha) => ficha.id));
+  return Object.entries(presencia)
+    .filter(([uid, estado]) => estado?.online && !conFicha.has(uid))
+    .map(([uid, estado]) => ({
+      id: uid,
+      email: CORREO_VISITANTE,
+      name: estado.nombre && !nombreReservado(estado.nombre) ? estado.nombre : nombreVisitante(uid),
+      role: estado.rol || "administrador",
+      visitante: true,
+    }));
+};
+
 // La lista como la muestra la pantalla: por orden alfabético y, si hay algo
 // escrito en el buscador, solo quien lo tenga en el nombre, el correo o el rol.
 export const filtrarUsuarios = (usuarios, busqueda) => {
@@ -76,26 +136,3 @@ export const filtrarUsuarios = (usuarios, busqueda) => {
     )
     .sort((a, b) => (a.name || a.email || "").localeCompare(b.name || b.email || ""));
 };
-
-// UNA CONTRASEÑA GENERADA que cumple los requisitos (ver requisitosClave):
-// una palabra del negocio, un signo, un color y tres números, como
-// "Andamio#Verde482". Larga y fácil de dictar. Solo signos que Firebase
-// cuenta como tales (por eso no lleva guion).
-const PALABRAS = [
-  "Taladro", "Andamio", "Pulidora", "Mezcladora", "Compresor",
-  "Martillo", "Formaleta", "Vibrador", "Cortadora", "Planta",
-];
-const COLORES = ["Rojo", "Azul", "Verde", "Negro", "Gris", "Dorado"];
-const SIGNOS = "#!@%&*?";
-
-const alAzar = (cuantos) => {
-  const numeros = new Uint32Array(1);
-  globalThis.crypto.getRandomValues(numeros);
-  return numeros[0] % cuantos;
-};
-
-export const generarClave = () =>
-  PALABRAS[alAzar(PALABRAS.length)] +
-  SIGNOS[alAzar(SIGNOS.length)] +
-  COLORES[alAzar(COLORES.length)] +
-  String(alAzar(900) + 100);

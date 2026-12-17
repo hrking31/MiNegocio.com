@@ -40,7 +40,6 @@ import {
   contarUnidadesVencidas,
   plazoVencidoFactura,
   hayEquiposAlDia,
-  equiposQueVencieronHoy,
   calcularCuentaCliente,
   ordenarFacturasConSaldo,
   repartirEntreFacturas,
@@ -54,7 +53,6 @@ import {
   describirMovimientosFactura,
   diasDeAlquiler,
   calcularFechaDevolucion,
-  cubiertoHasta,
   calcularVencimiento,
   seCobraElDiaAlDevolver,
   ultimoDiaCobrado,
@@ -1601,18 +1599,6 @@ describe("qué hay que reclamar", () => {
     expect(contarUnidadesVencidas(devuelta, HOY)).toBe(0);
   });
 
-  // Para avisar por EQUIPO y no por factura: la que ya está en seguimiento
-  // no volvería a "entrar" nunca más, y el segundo equipo vencería en silencio.
-  it("detecta los que vencieron justo hoy", () => {
-    const doc = facturaCon([
-      equipo({ venceEl: "2026-09-08" }), // vence hoy
-      equipo({ venceEl: "2026-09-01" }), // ya venía vencido
-      equipo({ venceEl: "2026-09-20" }), // todavía no
-    ]);
-    const nuevos = equiposQueVencieronHoy(doc, "2026-09-08", "2026-09-07");
-    expect(nuevos).toHaveLength(1);
-    expect(cubiertoHasta(nuevos[0])).toBe("2026-09-08");
-  });
 });
 
 describe("el plazo de la factura", () => {
@@ -2261,7 +2247,6 @@ describe("la entrega pactada", () => {
     // Pero no hay nada que reclamarle por vencido.
     expect(contarUnidadesVencidas(doc, "2026-10-20")).toBe(0);
     expect(plazoVencidoFactura(doc, "2026-10-20")).toBeNull();
-    expect(equiposQueVencieronHoy(doc, "2026-10-20", "2026-10-19")).toEqual([]);
   });
 
   it("la gestión vigente es la entrega pactada, hasta que se anula", () => {

@@ -1,0 +1,54 @@
+# REINICIO SEMANAL DE LA DEMO: los lunes a las 3:00 a. m. de Colombia.
+# Qué hace y qué conserva: ver scripts/reiniciar-demo.mjs.
+#
+# GitHub programa en hora UTC. Colombia es UTC-5 todo el año (sin horario de
+# verano): 3:00 a. m. allá = 08:00 UTC.
+#
+# Necesita el Secret FIREBASE_SERVICE_ACCOUNT (la llave JSON de una cuenta de
+# servicio del proyecto mi-negocio-30949). Sin él, falla sin tocar nada.
+#
+# A mano (pestaña Actions > Reiniciar la demo > Run workflow): con el campo
+# vacío solo cuenta lo que borraría; escribe SI para reiniciar de verdad.
+#
+# AVISO: GitHub apaga los flujos programados de un repositorio público que
+# pasa 60 días sin actividad. Si deja de correr, se reactiva en la pestaña
+# Actions.
+name: Reiniciar la demo
+
+on:
+  schedule:
+    - cron: "0 8 * * 1"
+  workflow_dispatch:
+    inputs:
+      aplicar:
+        description: "Escribe SI para borrar y recrear. Vacío = solo prueba."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reiniciar-demo
+  cancel-in-progress: false
+
+jobs:
+  reiniciar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Solo lo necesita este programa: no se agrega al package.json de la app.
+      - name: Instalar firebase-admin
+        run: npm install --no-save --no-package-lock firebase-admin
+
+      - name: Reiniciar
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          APLICAR: ${{ (github.event_name == 'schedule' || inputs.aplicar == 'SI') && '--aplicar' || '' }}
+        run: node scripts/reiniciar-demo.mjs $APLICAR

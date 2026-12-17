@@ -1,27 +1,25 @@
-import { screen, within } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { Route, Routes } from "react-router-dom";
 import { renderConProviders } from "../../test/utils";
 import VistaUsuarios from "./VistaUsuarios";
+import { UID_DUENO } from "../../demo/dueno";
 
 // USUARIOS: crear, ver, editar y eliminar en una sola pantalla (2026-10-28;
 // antes eran dos pantallas y dos botones en el menú). Lo que importa: el
 // personal se lee una vez; tocar a alguien abre su ficha y EDITAR su editor;
-// con cambios sin guardar pregunta antes de dejarlo; NUEVO USUARIO abre el
-// formulario; y las sesiones las cierra el servidor para esa persona.
+// con cambios sin guardar pregunta antes de dejarlo; y NUEVO USUARIO abre el
+// formulario.
 const nube = vi.hoisted(() => ({
   getDocs: vi.fn(),
-  cerrarSesionAparato: vi.fn(() => Promise.resolve()),
 }));
 
-vi.mock("../../Components/Firebase/Firebase", () => ({ db: {}, functions: {} }));
+vi.mock("../../Components/Firebase/Firebase", () => ({ db: {} }));
 vi.mock("firebase/firestore", () => ({
   collection: (_db, ...partes) => partes.join("/"),
   getDocs: nube.getDocs,
 }));
-vi.mock("firebase/functions", () => ({
-  httpsCallable: (_functions, nombre) => (nombre === "cerrarSesionAparato" ? nube.cerrarSesionAparato : vi.fn()),
-}));
-vi.mock("../../Context/useAuth", () => ({ useAuth: () => ({ logout: vi.fn() }) }));
+const sesion = vi.hoisted(() => ({ logout: vi.fn(), cambiarMiPerfil: vi.fn() }));
+vi.mock("../../Context/useAuth", () => ({ useAuth: () => sesion }));
 // Del encabezado solo importan los botones de la vista.
 vi.mock("../../Components/HeaderUsuario/HeaderUsuario", () => ({
   default: function HeaderFalso({ acciones }) {
@@ -34,15 +32,6 @@ const personal = [
   { id: "u2", name: "Carlos Ríos", email: "carlos@minegocio.com", genero: "masculino", role: "gestorFacturacion" },
 ];
 
-const aparatosDeAida = [
-  {
-    id: "a1",
-    tipo: "pc",
-    descripcion: "Computador · Chrome",
-    ultimoUso: { toDate: () => new Date(), toMillis: () => Date.now() },
-  },
-];
-
 const comoDocs = (lista) => ({ docs: lista.map(({ id, ...resto }) => ({ id, data: () => resto })) });
 
 // Todos los anchos mínimos coinciden: el computador ancho.
@@ -50,10 +39,7 @@ const matchMediaOriginal = window.matchMedia;
 beforeEach(() => {
   vi.clearAllMocks();
   window.matchMedia = (query) => ({ ...matchMediaOriginal(query), matches: query.includes("min-width") });
-  nube.getDocs.mockImplementation((ruta) => {
-    if (ruta === "users") return Promise.resolve(comoDocs(personal));
-    return Promise.resolve(comoDocs(ruta === "users/u1/aparatos" ? aparatosDeAida : []));
-  });
+  nube.getDocs.mockResolvedValue(comoDocs(personal));
 });
 afterEach(() => {
   window.matchMedia = matchMediaOriginal;
@@ -82,10 +68,89 @@ describe("VistaUsuarios", () => {
     await usuario.click(screen.getByRole("button", { name: /Aida Pérez/ }));
 
     expect(screen.getByRole("heading", { name: /Aida Pérez/ })).toBeInTheDocument();
-    expect(screen.getByText("Computador · Chrome")).toBeInTheDocument();
-    // Una lectura de la lista y una de aparatos por persona; pasar a la
-    // ficha no vuelve a leer.
-    expect(nube.getDocs).toHaveBeenCalledTimes(1 + personal.length);
+    // Pasar a la ficha no vuelve a leer.
+    expect(nube.getDocs).toHaveBeenCalledTimes(1);
+  });
+
+  it("muestra a quien está visitando la demo, solo para mirar", async () => {
+    const { usuario } = renderConProviders(
+      <Routes>
+        <Route path="/vistausuarios/*" element={<VistaUsuarios />} />
+      </Routes>,
+      {
+        ruta: "/vistausuarios",
+        estadoInicial: {
+          user: { uid: "abcd99", name: "Visitante ABCD", role: "administrador" },
+          presence: {
+            usuariosConectados: {
+              abcd99: { online: true, timestamp: Date.now() },
+              zzzz11: { online: false, timestamp: Date.now() },
+              wxyz22: { online: true, timestamp: Date.now() },
+            },
+          },
+        },
+      },
+    );
+
+    await usuario.click(await screen.findByRole("button", { name: /Visitante WXYZ/ }));
+
+    expect(screen.queryByText(/Visitante conectado ahora/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "EDITAR" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "ELIMINAR" })).toBeDisabled();
+    expect(screen.queryByText("Visitante ZZZZ")).not.toBeInTheDocument();
+  });
+
+  it("el visitante cambia su propio rol, sin poder eliminarse", async () => {
+    const { usuario } = renderConProviders(
+      <Routes>
+        <Route path="/vistausuarios/*" element={<VistaUsuarios />} />
+        <Route path="/adminforms" element={<div>MENÚ PRINCIPAL</div>} />
+      </Routes>,
+      {
+        ruta: "/vistausuarios/abcd99",
+        estadoInicial: {
+          user: { uid: "abcd99", name: "Laura", genero: "", role: "administrador" },
+          presence: { usuariosConectados: { abcd99: { online: true, timestamp: Date.now() } } },
+        },
+      },
+    );
+
+    await usuario.click(await screen.findByRole("button", { name: "EDITAR" }));
+    expect(screen.getByRole("button", { name: "Eliminar usuario" })).toBeDisabled();
+
+    await usuario.click(screen.getByRole("radio", { name: /^Gestor Editor/ }));
+    await usuario.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    expect(sesion.cambiarMiPerfil).toHaveBeenCalledWith({
+      uid: "abcd99",
+      name: "Laura",
+      genero: "",
+      role: "gestorEditor",
+    });
+    expect(screen.getByText("MENÚ PRINCIPAL")).toBeInTheDocument();
+  });
+
+  it("la ficha del dueño tiene los mismos botones, apagados, y un correo de muestra", async () => {
+    nube.getDocs.mockResolvedValue(comoDocs([{ id: UID_DUENO, name: "Hernando", role: "administrador" }]));
+    abrir(`/vistausuarios/${UID_DUENO}`);
+
+    expect(await screen.findByRole("button", { name: "EDITAR" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "ELIMINAR" })).toBeDisabled();
+    expect(screen.getAllByText("propietario@demo.com").length).toBeGreaterThan(0);
+  });
+
+  it("a un usuario de muestra solo lo elimina quien lo creó", async () => {
+    nube.getDocs.mockResolvedValue(
+      comoDocs([
+        { ...personal[0], creadoPor: "admin" },
+        { ...personal[1], creadoPor: "otra-sesion" },
+      ]),
+    );
+    const { usuario } = abrir("/vistausuarios/u1");
+
+    expect(await screen.findByRole("button", { name: "ELIMINAR" })).toBeEnabled();
+    await usuario.click(screen.getByRole("button", { name: /Carlos Ríos/ }));
+    expect(screen.getByRole("button", { name: "ELIMINAR" })).toBeDisabled();
   });
 
   it("EDITAR abre el editor de esa persona", async () => {
@@ -114,18 +179,8 @@ describe("VistaUsuarios", () => {
 
     await usuario.click(await screen.findByRole("button", { name: /NUEVO USUARIO/ }));
 
-    expect(screen.getByLabelText(/^Contraseña/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Nombre completo/)).toHaveValue("");
     expect(screen.getByRole("button", { name: "Crear usuario" })).toBeInTheDocument();
-  });
-
-  it("la papelera de un aparato le cierra la sesión solo en ese", async () => {
-    const { usuario } = abrir("/vistausuarios/u1");
-
-    await usuario.click(await screen.findByRole("button", { name: "Cerrar la sesión en Computador · Chrome" }));
-    const dialogo = await screen.findByRole("dialog");
-    await usuario.click(within(dialogo).getByRole("button", { name: "Cerrar sesión" }));
-
-    expect(nube.cerrarSesionAparato).toHaveBeenCalledWith({ uid: "u1", aparatoId: "a1" });
   });
 });
 
