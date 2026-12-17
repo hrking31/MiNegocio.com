@@ -12,6 +12,7 @@
 //                 reales y todo lo que no está en la lista de arriba
 //   SE CREA     · el cliente de muestra Verónica Urquiza, con su documento y tres
 //                 facturas (pagada, con saldo y vencida), con fechas de HOY
+//               · una cotización de muestra (Pendiente) con datos inventados
 //
 // Las facturas se arman con las mismas funciones que usa la app
 // (facturaModelo.js y facturaCuentas.js), así quedan idénticas a las que
@@ -243,4 +244,53 @@ await db.doc("resumen/totales").set({
   actualizadoEn: Date.now(),
 });
 
-console.log(`✔ Listo: cliente de muestra (${datosCliente.estado}) con ${facturas.length} facturas.`);
+// ── La cotización de muestra ───────────────────────────────────────────
+// Igual que la guarda crearCotizacion (src/demo/funciones.js) al enviar una
+// solicitud desde la tienda. Datos inventados: el repositorio es público.
+
+const itemCotizacion = (id, description, quantity, day, price) => ({
+  id,
+  description,
+  quantity,
+  day,
+  price,
+  subtotal: quantity * day * price,
+});
+
+const ahora = Date.now();
+await db.collection("cotizaciones").add({
+  tipo: "persona",
+  empresa: "Verónica Urquiza",
+  nit: "11.223.344",
+  telefono: "3000112233",
+  direccion: "Cr 68 Cl 74 - 161",
+  barrio: "",
+  otrosDatos: "",
+  departamento: "Cundinamarca",
+  municipio: "Bogotá D.C.",
+  fecha: hoy,
+  items: [
+    itemCotizacion("muestra-retro", RETRO, 1, 5, 350000),
+    itemCotizacion("muestra-alarmas", ALARMAS, 1, 3, 120000),
+  ],
+  transporte: "",
+  valorTransporte: 0,
+  deposito: true,
+  valorDeposito: 0,
+  iva: true,
+  ivaNumero: 0,
+  subtotalNumero: 0,
+  subtotal: "$0",
+  totalNumero: 0,
+  total: "$0",
+  atendidoPor: "",
+  atendidoPorUid: "",
+  status: "pendiente",
+  statusPrevio: null,
+  cotizacionId: `COT-${ahora}`,
+  createdAt: ahora,
+});
+
+console.log(
+  `✔ Listo: cliente de muestra (${datosCliente.estado}) con ${facturas.length} facturas y 1 cotización.`,
+);
